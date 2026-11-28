@@ -198,7 +198,15 @@ The rider and bike behave like a racing game, not a static model:
   inside elbow dropping, the outside arm reaching over the tank and the outside knee gripping it. A
   real bend ahead gets the body moving before turn-in. The head turns into corners on its own spring,
   the body sways fore/aft with acceleration and braking, and the seat passes a little road texture
-  through. The bike's chassis has a small speed-dependent heave and pitch too.
+  through. The springs are staggered (hips slowest, then torso, then head) and the upper body leads
+  the steering input before the bike has rolled. Extra movements: a quick shoulder check when you
+  start a lane change on a straight, the left foot down on the road at a standstill (lifted as soon
+  as the bike rolls), leaning forward over the tank in a wheelie, and a slow breathing motion.
+- **Bike lean**: the bike rolls in over about half a second (slower at high speed, as the wheels'
+  gyroscopic effect resists) and settles with a touch of overshoot. On top of that the drawn chassis
+  has a soft, under-damped sway, kicked by quick lean changes, road bumps and gear changes, so it moves
+  like a sprung machine instead of a rigid arm (visual only; handling stays predictable). The cockpit
+  view feels half of that sway. Stopped, the bike rests on the rider's foot a few degrees to the left.
   Past ~45° the knee slider touches down: sparks, a quiet scrape, and the lean readout turns orange.
 - **Realistic lean**: lane changes and swerves use about 20-25° of lean (the lateral acceleration a
   rider uses on the road); bends still lean as far as they need.

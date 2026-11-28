@@ -102,6 +102,14 @@ var _crouch := 0.0         # forward lean into the wind, grows with speed
 var _crouch_v := 0.0
 var _t := 0.0
 var _look_v := 0.0
+var wheelie01 := 0.0       # input: front wheel up 0..1
+var _glance := 0.0         # shoulder check (-1 left .. +1 right)
+var _glance_v := 0.0
+var _glance_t := 0.0       # remaining time of the current glance
+var _glance_cd := 0.0
+var _glance_dir := 0.0
+var _foot := 0.0           # left foot down on the road when stopped (0..1)
+var _foot_v := 0.0
 var _surge_v := 0.0
 var _upper := 0.0          # upper-body lean-in (-1..1), follows the lean quickly
 var _tucked := false
@@ -474,10 +482,11 @@ func update_pose(dt: float) -> void:
 	var hang_t := signf(lean) * smoothstep(0.05, 0.7, mag)
 	if absf(turn_ahead) > 0.4 and absf(hang_t) < 0.45 and signf(turn_ahead) != -signf(lean):
 		hang_t = signf(turn_ahead) * 0.45 * smoothstep(0.4, 0.8, absf(turn_ahead))
-	var sh := _spring(_hang, _hang_v, hang_t, 6.0, 0.62, dt)
+	var sh := _spring(_hang, _hang_v, hang_t, 4.8, 0.55, dt)
 	_hang = clampf(sh.x, -1.1, 1.1)
 	_hang_v = sh.y
-	var su := _spring(_upper, _upper_v, clampf(lean / 0.5, -1.0, 1.0), 8.5, 0.55, dt)
+	# The upper body leads: it starts moving with the steering input, before the bike has rolled.
+	var su := _spring(_upper, _upper_v, clampf(lean / 0.5 + steer * 0.3, -1.0, 1.0), 7.5, 0.48, dt)
 	_upper = clampf(su.x, -1.2, 1.2)
 	_upper_v = su.y
 	# Crouch: the faster you go the further forward the rider leans into the wind (on top of the
@@ -507,6 +516,20 @@ func update_pose(dt: float) -> void:
 	if brake > 0.6 and _brake_hold > 0.25 and speed > 25.0 and absf(turn_ahead) > 0.5 and absf(lean) < 0.25:
 		leg_t = signf(turn_ahead)
 	_leg_out = move_toward(_leg_out, leg_t, dt * (2.2 if leg_t != 0.0 else 1.8))
+	# Shoulder check: a quick glance to the side when starting a lane change on a straight.
+	_glance_cd = maxf(_glance_cd - dt, 0.0)
+	if _glance_t <= 0.0 and _glance_cd <= 0.0 and speed > 12.0 and absf(steer) > 0.45 and absf(turn_ahead) < 0.2 and absf(lean) < 0.2:
+		_glance_t = 0.55
+		_glance_cd = 5.0
+		_glance_dir = signf(steer)
+	_glance_t = maxf(_glance_t - dt, 0.0)
+	var sgl := _spring(_glance, _glance_v, _glance_dir if _glance_t > 0.0 else 0.0, 9.0, 0.7, dt)
+	_glance = sgl.x
+	_glance_v = sgl.y
+	# Foot down at a standstill (lifted as soon as the bike rolls).
+	var sf := _spring(_foot, _foot_v, 1.0 if speed < 1.0 else 0.0, 7.0 if speed < 1.0 else 9.0, 0.8, dt)
+	_foot = clampf(sf.x, 0.0, 1.0)
+	_foot_v = sf.y
 	# Head on its own spring: leads into the corner, settles smoothly.
 	var sl := _spring(_look, _look_v, clampf(turn_ahead * 1.0 + lean * 0.6, -1.0, 1.0), 5.0, 0.75, dt)
 	_look = sl.x
@@ -530,7 +553,7 @@ func update_pose(dt: float) -> void:
 	var sp01 := clampf(speed / 50.0, 0.0, 1.0)
 	hip_target.y += (sin(_t * 9.3) * 0.6 + sin(_t * 15.7 + 1.1) * 0.4) * 0.004 * sp01
 	_move(hips, hip_target - _g[hips].origin)
-	var base_pitch := deg_to_rad(42.0 + 5.0 * _crouch + 8.0 * _tuck)
+	var base_pitch := deg_to_rad(42.0 + 5.0 * _crouch + 8.0 * _tuck + 10.0 * wheelie01)
 	_rot(hips, Vector3.RIGHT, base_pitch, _g[hips].origin)
 
 	# --- spine curve: more tuck at speed ---
@@ -556,7 +579,9 @@ func update_pose(dt: float) -> void:
 	_rot(neck, Vector3.RIGHT, deg_to_rad(-torso_pitch * 0.55), _g[neck].origin)
 	_rot(head, Vector3.RIGHT, deg_to_rad(-torso_pitch * float(prof.get("head_comp", 0.38))), _g[head].origin)
 	# Look through the corner, eyes levelled against the lean.
-	_rot(head, up, deg_to_rad(-_look * 18.0), _g[head].origin)
+	_rot(head, up, deg_to_rad(-_look * 18.0 - _glance * 38.0), _g[head].origin)
+	# Breathing: a slow rise and fall of the chest.
+	_rot(spine[2], Vector3.RIGHT, deg_to_rad(sin(_t * 1.7) * 0.8), _g[spine[2]].origin)
 	_rot(head, fwd, deg_to_rad(-_upper * 8.0 - _hang * 10.0), _g[head].origin)
 	# Tucked: chin down to the tank, eyes lifted to see over the screen.
 	_rot(head, Vector3.RIGHT, deg_to_rad(-10.0 * _tuck), _g[head].origin)
@@ -588,7 +613,7 @@ func _target_pitch_extra(hips: int) -> float:
 	var l_arm := (_g[d["fore"]].origin - _g[d["arm"]].origin).length() + (_g[d["hand"]].origin - _g[d["fore"]].origin).length()
 	var grip := _sk(GRIP_IN.lerp(GRIP_OUT, 0.48))
 	# Tucked: shoulders down near the bars (elbows bent in); braking: arms near straight, braced.
-	var want := l_arm * (0.86 - 0.07 * _crouch - 0.13 * _tuck + 0.07 * _situp) + 0.035   # wrist a few cm behind the grip centre
+	var want := l_arm * (0.86 - 0.07 * _crouch - 0.13 * _tuck + 0.07 * _situp - 0.08 * wheelie01) + 0.035   # wrist a few cm behind the grip centre
 	var hp := _g[hips].origin
 	var sh := _g[d["arm"]].origin
 	# Shoulder moves on a circle about the hip joint (pitch axis = X). Search the pitch numerically.
@@ -789,6 +814,13 @@ func _pose_leg(side: float) -> void:
 		var ankle_free := peg + out * 0.33 + Vector3(0, 0, 1) * 0.24 + Vector3.UP * 0.04
 		ankle = ankle.lerp(ankle_free, e)
 		pole = pole.lerp((out * 1.0 + Vector3(0, 0, 1) * 0.6 + Vector3.UP * 0.3).normalized(), e).normalized()
+	# Standstill: the left foot comes off the peg onto the road, slightly forward.
+	if side < 0.0 and _foot > 0.001:
+		var e := _foot * _foot * (3.0 - 2.0 * _foot)
+		var ground_ankle := _sk(Vector3(-0.36, 0.09, PEG.z - 0.28))
+		ankle = ankle.lerp(ground_ankle, e)
+		want_f = want_f.lerp((Vector3(0, 0, 1) * 0.9 + Vector3.DOWN * 0.15 + out * 0.2).normalized(), e).normalized()
+		pole = pole.lerp((Vector3(0, 0, 1) + out * 0.5).normalized(), e).normalized()
 	_two_bone(up_leg, leg, foot, ankle, pole)
 	_move(foot, ankle - _g[foot].origin)
 	var cur_f := _toe_pt(sd) - _g[foot].origin
@@ -814,7 +846,7 @@ func head_delta() -> Vector3:
 
 ## How far the head is turned towards the corner (radians, + = right) for the helmet camera.
 func head_yaw() -> float:
-	return deg_to_rad(_look * 18.0)
+	return deg_to_rad(_look * 18.0 + _glance * 30.0)
 
 ## Thrown off in a crash: arms and legs flail while airborne and go limp, sprawled, once the rider
 ## is sliding on the ground. `t` = seconds since the crash, `ground` = 0 airborne .. 1 on the ground.

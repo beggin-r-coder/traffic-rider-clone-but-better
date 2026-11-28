@@ -224,6 +224,7 @@ func _engine(dt: float) -> void:
 		gear_changed.emit(gear)
 		_cam_shake = maxf(_cam_shake, 0.25)
 		_shift_kick = 1.0
+		_wob_v += randf_range(-0.04, 0.04)
 	elif gear > 1 and rpm < (6200.0 if throttle > 0.5 else 4800.0) * REDLINE / 14000.0:
 		gear -= 1
 		shift_timer = 0.12
@@ -287,13 +288,15 @@ func _steering(dt: float, k_road: float) -> void:
 	# Roll dynamics: damped spring with a roll-rate limit (bikes can't flick instantly).
 	# On one wheel there is little steering.
 	lean_target *= 1.0 - 0.7 * clampf(wheelie_angle / WHEELIE_MAX, 0.0, 1.0)
-	var w := 9.5 * handling_mult
-	var rate_max := 2.6 * handling_mult
-	# Flicks: reversing the lean (e.g. swerving between cars) is quicker than leaning in from upright.
+	# Roll response: a real bike rolls in over ~half a second, slower at high speed (the wheels'
+	# gyroscopic effect resists), and settles with a touch of overshoot rather than locking on.
+	var w := lerpf(7.0, 4.6, clampf(v / 70.0, 0.0, 1.0)) * handling_mult
+	var rate_max := lerpf(1.9, 1.35, clampf(v / 70.0, 0.0, 1.0)) * handling_mult
+	# Flicks: reversing the lean (e.g. swerving between cars) is a bit quicker than leaning in from upright.
 	if absf(lean) > 0.08 and signf(lean_target - lean) != signf(lean):
-		w *= 1.3
-		rate_max *= 1.25
-	var z := 0.95
+		w *= 1.15
+		rate_max *= 1.15
+	var z := 0.72
 	var acc := w * w * (lean_target - lean) - 2.0 * z * w * lean_rate
 	lean_rate = clampf(lean_rate + acc * dt, -rate_max, rate_max)
 	lean += lean_rate * dt
@@ -465,7 +468,7 @@ func update_visuals(dt: float) -> void:
 		var wc := Basis(Vector3.RIGHT, wheelie_angle * 0.6)
 		t_cam = t_cam * Transform3D(wc, rear - wc * rear)
 	bike.global_transform = t
-	bike.set_lean(lean)
+	bike.set_lean(_update_vis_lean(dt))
 	bike.roll(v * dt)
 	bike.set_brake_light(brake > 0.1)
 	if bike.dash:
@@ -480,6 +483,7 @@ func update_visuals(dt: float) -> void:
 		model.speed = v
 		model.clutch = clampf(_clutch_t / 0.12, 0.0, 1.0)
 		model.accel = accel
+		model.wheelie01 = clampf(wheelie_angle / WHEELIE_MAX, 0.0, 1.0)
 		# Upcoming bend (+ right): what the rider sets up for and looks into.
 		var look_s := maxf(25.0, v * 1.8)
 		model.turn_ahead = clampf(road.curvature_at(s + look_s) * 160.0, -1.0, 1.0) if road else 0.0
@@ -523,7 +527,8 @@ func _update_fp_camera(t: Transform3D, dt: float) -> void:
 	var surge := clampf(_acc_s, -11.0, 9.0)
 	target_head += Vector3(0, -0.0015 * maxf(-surge, 0.0), 0.004 * surge)
 	_head_offset = _head_offset.lerp(target_head, 1.0 - exp(-8.0 * dt))
-	var origin := t * (Basis(Vector3.BACK, -lean) * _head_offset)
+	var cam_lean := lerpf(lean, vis_lean, 0.5)      # feel some of the chassis sway, not all of it
+	var origin := t * (Basis(Vector3.BACK, -cam_lean) * _head_offset)
 	# Head stays more upright than the bike (riders counter the lean with their neck), lagging it
 	# slightly so leaning in feels like your body is doing it.
 	_cam_roll = lerpf(_cam_roll, -lean * 0.42, 1.0 - exp(-7.0 * dt))
@@ -603,6 +608,41 @@ func _make_knee_sparks() -> GPUParticles3D:
 	p.draw_pass_1 = q
 	get_parent().add_child(p)
 	return p
+
+# --- visual chassis sway ---
+## The drawn lean = the physics lean plus a soft, under-damped wobble: kicked by quick lean changes,
+## road bumps and gear changes, so the bike moves like a sprung, flexing machine rather than a
+## rigid arm. Standing still the bike rests on the rider's foot, leaning a few degrees left.
+var vis_lean := 0.0
+var _wob := 0.0
+var _wob_v := 0.0
+var _prev_lean_rate := 0.0
+var _bump_t := 0.0
+
+func _update_vis_lean(dt: float) -> float:
+	if dt <= 0.0:
+		return vis_lean
+	var lean_acc := (lean_rate - _prev_lean_rate) / dt
+	_prev_lean_rate = lean_rate
+	# Excitation: roll acceleration (the chassis and suspension load up then rebound) and bumps.
+	var kick := -lean_acc * 0.012
+	_bump_t -= dt
+	if _bump_t <= 0.0 and v > 8.0:
+		_bump_t = randf_range(0.25, 0.9)
+		_wob_v += randf_range(-1.0, 1.0) * 0.05 * clampf(v / 50.0, 0.3, 1.0)
+	var w := 11.0
+	var z := 0.28
+	var a := w * w * (0.0 - _wob) - 2.0 * z * w * _wob_v + kick
+	_wob_v += a * dt
+	_wob += _wob_v * dt
+	_wob = clampf(_wob, -0.06, 0.06)
+	# Parked on the foot (fades out as the bike gets going).
+	var stand := deg_to_rad(-5.0) * clampf(1.0 - v / 2.5, 0.0, 1.0) if not is_crashed else 0.0
+	_stand = lerpf(_stand, stand, 1.0 - exp(-3.0 * dt))
+	vis_lean = lean + _wob + _stand
+	return vis_lean
+
+var _stand := 0.0
 
 ## FOV punch (degrees) for near misses.
 func kick_fov(deg: float) -> void:
