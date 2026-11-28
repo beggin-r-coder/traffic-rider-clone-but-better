@@ -80,6 +80,7 @@ var wheelie_angle := 0.0  # radians, front wheel up
 var _wheelie_on := false
 var _thr_low_t := 9.0     # seconds since the throttle was last rolled off
 const WHEELIE_MAX := deg_to_rad(30.0)
+const WHEELIES_ENABLED := false   # wheelies switched off for now
 var _acc_s := 0.0         # smoothed longitudinal acceleration (camera pitch)
 var _shift_kick := 0.0    # head nod on upshift
 var _fov_kick := 0.0      # FOV punch (near misses)
@@ -248,7 +249,7 @@ func _engine(dt: float) -> void:
 	# by keeping it pinned.
 	_thr_low_t = 0.0 if throttle < 0.4 else _thr_low_t + dt
 	var can_wheelie := controls_enabled and throttle > 0.9 and brake < 0.1 and gear <= 2 and v < 28.0
-	if can_wheelie and _thr_low_t < 0.35:
+	if WHEELIES_ENABLED and can_wheelie and _thr_low_t < 0.35:
 		_wheelie_on = true
 	if not can_wheelie:
 		_wheelie_on = false

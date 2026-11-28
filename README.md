@@ -181,7 +181,6 @@ Test flags: `--cash=N`, `--paint=N`, `--bike=r1|h2|zx6r`, `--menu --garage --sho
 | Camera | Pause menu | C |
 | Pause | II button | Esc / P |
 
-| Wheelie | Roll off and snap the GAS back on in 1st/2nd below ~100 km/h; keep it pinned to hold it | same with W |
 
 ## Race feel
 
@@ -243,7 +242,7 @@ The rider and bike behave like a racing game, not a static model:
 - **Bonus streaks** build while they last and are banked with a popup when they end: **HIGH SPEED**
   (above 200 km/h, +50%), **ONCOMING** (Two-Way, riding in the oncoming lanes, x2) and **WHEELIE**.
   The running streak is shown under the score.
-- **Wheelies**: wheelie control caps the angle at 30°; steering is much lighter on one wheel; brake,
+- **Wheelies** (currently switched off: `Rider.WHEELIES_ENABLED`): wheelie control caps the angle at 30°; steering is much lighter on one wheel; brake,
   roll off, shift past 2nd or pass ~100 km/h and the front sets down.
 - **Weight and speed**: the head dips and moves forward under braking and engine braking, leans back
   under hard acceleration and nods on each upshift (with a short FOV dip and a light vibration).
