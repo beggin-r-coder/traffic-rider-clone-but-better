@@ -202,10 +202,12 @@ The rider and bike behave like a racing game, not a static model:
   the steering input before the bike has rolled. Extra movements: a quick shoulder check when you
   start a lane change on a straight, the left foot down on the road at a standstill (lifted as soon
   as the bike rolls), leaning forward over the tank in a wheelie, and a slow breathing motion.
-- **Bike lean**: the bike rolls in over about half a second (slower at high speed, as the wheels'
-  gyroscopic effect resists) and settles with a touch of overshoot. On top of that the drawn chassis
-  has a soft, under-damped sway, kicked by quick lean changes, road bumps and gear changes, so it moves
-  like a sprung machine instead of a rigid arm (visual only; handling stays predictable). The cockpit
+- **Bike lean**: smooth and gradual. The steering input is eased (tilt smoothing ~90 ms, touch
+  buttons ramp up), the lean command is eased again, and a well-damped roll spring with limited roll
+  acceleration and roll rate moves the bike: leans start softly, build, and settle without snapping
+  or overshooting; slower at high speed (the wheels' gyroscopic effect resists). On top of that the
+  drawn chassis floats gently on its suspension (a slow, damped sway that also follows lean changes),
+  so it moves like a sprung machine instead of a rigid arm (visual only; handling stays predictable). The cockpit
   view feels half of that sway. Stopped, the bike rests on the rider's foot a few degrees to the left.
   Past ~45° the knee slider touches down: sparks, a quiet scrape, and the lean readout turns orange.
 - **Realistic lean**: lane changes and swerves use about 20-25° of lean (the lateral acceleration a

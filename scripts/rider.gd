@@ -224,7 +224,7 @@ func _engine(dt: float) -> void:
 		gear_changed.emit(gear)
 		_cam_shake = maxf(_cam_shake, 0.25)
 		_shift_kick = 1.0
-		_wob_v += randf_range(-0.15, 0.15)
+		_wob_v += randf_range(-0.05, 0.05)
 	elif gear > 1 and rpm < (6200.0 if throttle > 0.5 else 4800.0) * REDLINE / 14000.0:
 		gear -= 1
 		shift_timer = 0.12
@@ -276,7 +276,7 @@ func _steering(dt: float, k_road: float) -> void:
 		# (~4 m/s^2 = ~22 deg of lean, a little more with Handling upgrades). Bends add their own lean
 		# through the curvature feed-forward, so corners still lean as far as they need.
 		var a_lat_max := 4.0 * handling_mult * grip
-		var k_corr := clampf((psi_t - psi) * 2.2 / vv, -a_lat_max / (vv * vv), a_lat_max / (vv * vv))
+		var k_corr := clampf((psi_t - psi) * 1.7 / vv, -a_lat_max / (vv * vv), a_lat_max / (vv * vv))
 		kappa_des = k_road + k_corr
 		lean_target = atan(vv * vv * kappa_des / G)
 	else:
@@ -288,16 +288,15 @@ func _steering(dt: float, k_road: float) -> void:
 	# Roll dynamics: damped spring with a roll-rate limit (bikes can't flick instantly).
 	# On one wheel there is little steering.
 	lean_target *= 1.0 - 0.7 * clampf(wheelie_angle / WHEELIE_MAX, 0.0, 1.0)
-	# Roll response: a real bike rolls in over ~half a second, slower at high speed (the wheels'
-	# gyroscopic effect resists), and settles with a touch of overshoot rather than locking on.
-	var w := lerpf(7.0, 4.6, clampf(v / 70.0, 0.0, 1.0)) * handling_mult
-	var rate_max := lerpf(1.9, 1.35, clampf(v / 70.0, 0.0, 1.0)) * handling_mult
-	# Flicks: reversing the lean (e.g. swerving between cars) is a bit quicker than leaning in from upright.
-	if absf(lean) > 0.08 and signf(lean_target - lean) != signf(lean):
-		w *= 1.15
-		rate_max *= 1.15
-	var z := 0.72
-	var acc := w * w * (lean_target - lean) - 2.0 * z * w * lean_rate
+	# Roll response, smooth and gradual: the lean command is eased first (no step changes reach the
+	# chassis), then a well-damped roll spring with limited roll acceleration and roll rate moves the
+	# bike. Slower at high speed, where the wheels' gyroscopic effect resists. No snap, no overshoot.
+	_lean_cmd = lerpf(_lean_cmd, lean_target, 1.0 - exp(-4.2 * dt))
+	var w := lerpf(4.6, 3.4, clampf(v / 70.0, 0.0, 1.0)) * sqrt(handling_mult)
+	var rate_max := lerpf(1.2, 0.9, clampf(v / 70.0, 0.0, 1.0)) * handling_mult
+	var z := 0.95
+	var acc := w * w * (_lean_cmd - lean) - 2.0 * z * w * lean_rate
+	acc = clampf(acc, -5.5, 5.5)            # roll acceleration limit: leans start and finish softly
 	lean_rate = clampf(lean_rate + acc * dt, -rate_max, rate_max)
 	lean += lean_rate * dt
 	lean = clampf(lean, -MAX_LEAN, MAX_LEAN)
@@ -618,6 +617,7 @@ var _wob := 0.0
 var _wob_v := 0.0
 var _prev_lean_rate := 0.0
 var _bump_t := 0.0
+var _lean_cmd := 0.0
 var wob_peak := 0.0
 
 func _update_vis_lean(dt: float) -> float:
@@ -626,17 +626,15 @@ func _update_vis_lean(dt: float) -> float:
 	var lean_acc := (lean_rate - _prev_lean_rate) / dt
 	_prev_lean_rate = lean_rate
 	# Excitation: roll acceleration (the chassis and suspension load up then rebound) and bumps.
-	var kick := -clampf(lean_acc, -12.0, 12.0) * 0.5
-	_bump_t -= dt
-	if _bump_t <= 0.0 and v > 8.0:
-		_bump_t = randf_range(0.25, 0.9)
-		_wob_v += randf_range(-1.0, 1.0) * 0.12 * clampf(v / 50.0, 0.3, 1.0)
-	var w := 11.0
-	var z := 0.28
+	var kick := -clampf(lean_acc, -6.0, 6.0) * 0.22
+	# Gentle, slow float of the chassis on its suspension at speed (no random jolts).
+	kick += sin(_cam_t * 2.3) * sin(_cam_t * 0.9 + 0.5) * 0.25 * clampf(v / 50.0, 0.0, 1.0)
+	var w := 6.5
+	var z := 0.55
 	var a := w * w * (0.0 - _wob) - 2.0 * z * w * _wob_v + kick
 	_wob_v += a * dt
 	_wob += _wob_v * dt
-	_wob = clampf(_wob, -0.05, 0.05)
+	_wob = clampf(_wob, -0.035, 0.035)
 	wob_peak = maxf(wob_peak * 0.999, absf(_wob))
 	# Parked on the foot (fades out as the bike gets going).
 	var stand := deg_to_rad(-5.0) * clampf(1.0 - v / 2.5, 0.0, 1.0) if not is_crashed else 0.0

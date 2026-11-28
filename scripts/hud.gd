@@ -304,9 +304,9 @@ func steer_input() -> float:
 		# Button sensitivity: how far the bike leans and how quickly the input builds up.
 		var sens := clampf(Game.button_sensitivity, 0.2, 2.0)
 		target *= clampf(0.45 + 0.55 * sens, 0.3, 1.0)
-		var rate := 2.5 + 3.5 * sens
+		var rate := 1.5 + 2.0 * sens
 		if target == 0.0:
-			rate *= 2.0   # let go: recentre quickly
+			rate *= 1.4   # let go: recentre a little quicker
 		_btn_steer = move_toward(_btn_steer, target, rate * get_process_delta_time())
 		return _btn_steer
 	var t := _raw_tilt() - _tilt_neutral
@@ -319,7 +319,7 @@ func steer_input() -> float:
 		# tilt for fast swerves.
 		x = (0.4 * x + 0.6 * x * x) * signf(t)
 	# Frame-rate independent smoothing (~30 ms) that filters sensor noise without feeling laggy.
-	var k := 1.0 - exp(-32.0 * get_process_delta_time())
+	var k := 1.0 - exp(-11.0 * get_process_delta_time())
 	_tilt_smooth = lerpf(_tilt_smooth, x, k)
 	return _tilt_smooth
 

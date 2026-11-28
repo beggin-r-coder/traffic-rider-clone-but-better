@@ -678,13 +678,13 @@ func _autopilot(dt: float = 1.0 / 60.0) -> void:
 		var closing := traffic.closing_speed_ahead(rider.s, ld, 0.9, rider.v)
 		var ttc := (gap - closing * closing / 16.0) / maxf(closing, 1.0)
 		var sc := minf(ttc, 8.0) - absf(ld - rider.d) * 0.25
-		if traffic.occupied(rider.s + 2.0, rider.s + 8.0 + rider.v * 0.8, ld, 0.6):
+		if traffic.occupied(rider.s + 2.0, rider.s + 8.0 + rider.v * 1.3, ld, 0.6):
 			sc -= 10.0
 		if absf(ld - _auto_lane) < 0.1:
 			sc += 0.8
 		# Path to the lane must be clear right next to us.
 		var mid := (ld + rider.d) * 0.5
-		if absf(ld - rider.d) > 1.0 and traffic.occupied(rider.s - 4.0, rider.s + 6.0 + rider.v * 0.6, mid, absf(ld - rider.d) * 0.5 + 0.4):
+		if absf(ld - rider.d) > 1.0 and traffic.occupied(rider.s - 5.0, rider.s + 6.0 + rider.v * 0.9, mid, absf(ld - rider.d) * 0.5 + 0.5):
 			sc -= 20.0
 		if sc > best_score:
 			best_score = sc
@@ -696,7 +696,7 @@ func _autopilot(dt: float = 1.0 / 60.0) -> void:
 		aim -= signf(_auto_lane) * 1.15
 	var err := aim - rider.d
 	# Steer like a person: progressive inputs, not bang-bang between full left and full right.
-	var want := clampf(err * 0.45 - rider.psi * 1.5, -0.8, 0.8)
+	var want := clampf(err * 0.38 - rider.psi * 2.4, -0.85, 0.85)
 	rider.steer = move_toward(rider.steer, want, dt * 2.2)
 	var gap_here := traffic.gap_ahead(rider.s, rider.d, 0.7)
 	var closing_here := traffic.closing_speed_ahead(rider.s, rider.d, 0.7, rider.v)
