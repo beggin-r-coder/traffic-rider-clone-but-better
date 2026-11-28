@@ -45,9 +45,19 @@ Toggle **Weather: Rain** in the menu (any time of day; `--rain` on the command l
 
 - **Wet road with real-time reflections:** a second camera renders the scene mirrored about the road
   surface under the bike (half resolution on High, a third and every other frame on Medium). The road
-  shader blends it in by Fresnel: sharp in puddles, blurred and streaked vertically on soaked asphalt,
-  distorted by animated raindrop ripples. Puddles collect in the worn tyre ruts; asphalt darkens, paint
-  less so. Low graphics uses sky reflections only.
+  shader uses it as the water's reflection with water Fresnel (F0 = 0.02), so the reflection includes
+  the trees, guard rails, cars and lights, not just the sky: sharp in puddles (broken up by animated
+  raindrop ripples), blurred and stretched vertically on the soaked asphalt. The result reads like a
+  real wet road: dark asphalt close to you, a bright sheen of the overcast sky further ahead, dark
+  mirrored trees along the edges. At night, lamps, headlights and tail lights leave long glittering
+  streaks towards you (kept separately so they aren't averaged away; dithered so they're continuous),
+  and the headlight and street lamps keep their highlights on the wet surface. Low graphics uses
+  sky reflections only.
+- **Soaked roadside:** the verges go darker, slightly more saturated and glossy, guard rails get a wet
+  clear coat, and foliage is a little darker and cooler under the grey sky.
+- Fixes: the bike's reflection probe used to light the road inside its 40 m box too, which drew a hard
+  line across the wet road 20 m ahead (now the probe only affects the bike); and on High graphics the
+  trees came out black on the OpenGL renderer (depth written in the wrong range).
 - **Rain:** streak particles stretched along the rain's velocity *relative to you*, so they rake
   towards you at speed; splashes on the road ahead; spray off the rear tyre.
 - **Simulated water drops** (`scripts/drop_sim.gd`): rain on the visor and the bodywork is a particle

@@ -412,6 +412,18 @@ func _rail_mesh(ss: PackedFloat32Array, d: float, side: float) -> MeshInstance3D
 
 # ---------------------------------------------------------------- materials & props
 
+## Rain: soak the roadside (terrain, guard rails).
+func set_wet(on: bool) -> void:
+	if not on:
+		return
+	_mat_terrain.set_shader_parameter("wetness", 1.0)
+	_mat_rail.roughness = 0.12
+	_mat_rail.albedo_color = Color(0.6, 0.62, 0.65)
+	_mat_rail.metallic = 0.6
+	_mat_rail.clearcoat_enabled = true
+	_mat_rail.clearcoat = 1.0
+	_mat_rail.clearcoat_roughness = 0.05
+
 func _build_materials() -> void:
 	_mat_road = ShaderMaterial.new()
 	_mat_road.shader = preload("res://shaders/road.gdshader")

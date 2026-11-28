@@ -169,6 +169,9 @@ func _setup_rain() -> void:
 	rider.grip = 0.78
 	CarFactory.set_wet(true)
 	CarPack.set_wet(true)
+	road.set_wet(true)
+	# Rain-soaked foliage under a grey sky reads darker and a little cooler.
+	Vegetation.set_tint(Color(0.78, 0.84, 0.8) if Game.time_of_day != Game.TimeOfDay.NIGHT else Color(0.85, 0.9, 0.9))
 	CarFactory.set_night(true)          # lights on in the rain
 	audio.raining = true
 	var rm: ShaderMaterial = road._mat_road
@@ -177,6 +180,8 @@ func _setup_rain() -> void:
 	var rt := rain.reflection_texture()
 	rm.set_shader_parameter("has_reflection", rt != null)
 	rm.set_shader_parameter("streak_taps", 10 if Game.quality >= 2 else 6)
+	rm.set_shader_parameter("debug_view", int(Game.flag("roaddebug", "0")))
+	rm.set_shader_parameter("sky_spec_cut", 0.0 if Game.time_of_day == Game.TimeOfDay.NIGHT else 1.0)
 	if rt:
 		rm.set_shader_parameter("reflection_tex", rt)
 	rider.bike.set_wet.call_deferred(true)
@@ -246,7 +251,7 @@ func _build_environment() -> void:
 	env.adjustment_saturation = 1.12
 	env.adjustment_contrast = 1.08
 	sun = DirectionalLight3D.new()
-	sun.shadow_enabled = Game.quality > 0
+	sun.shadow_enabled = Game.quality > 0 and not Game.has_flag("noshadow")
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	sun.directional_shadow_max_distance = 70.0
 	sun.shadow_blur = 1.0
@@ -758,6 +763,8 @@ func _harness(dt: float) -> void:
 		var p := _shot_path
 		_shot_path = ""
 		await Game.save_shot(p)
+		if Game.has_flag("reflshot") and rain and rain.refl_vp:
+			rain.refl_vp.get_texture().get_image().save_png(p.replace(".png", "_refl.png"))
 		_quit()
 		return
 	if _shot_dir != "" and not _shot_times.is_empty() and _sim_time >= float(_shot_times[0]):

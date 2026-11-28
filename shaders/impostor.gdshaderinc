@@ -91,6 +91,11 @@ void fragment() {
 	LIGHT_VERTEX = p;
 #ifdef DEPTH_WRITE
 	vec4 clip = PROJECTION_MATRIX * vec4(p, 1.0);
-	DEPTH = clip.z / clip.w;
+	float zn = clip.z / clip.w;
+	// OpenGL (Compatibility renderer) depth is -1..1 in NDC; Vulkan renderers use 0..1.
+	if (CURRENT_RENDERER == RENDERER_COMPATIBILITY) {
+		zn = zn * 0.5 + 0.5;
+	}
+	DEPTH = zn;
 #endif
 }

@@ -148,6 +148,10 @@ func _add_reflection_probe() -> void:
 	probe.interior = false
 	probe.enable_shadows = false
 	probe.cull_mask = 1 << 0          # world only; the bike lives on layer 2
+	# Only the bike and rider receive this probe. Without this, the road and scenery inside its
+	# 40 m box took the probe's capture instead of the sky: on a wet road that showed as a hard
+	# line 20 m ahead (dark inside the box, bright sky sheen outside).
+	probe.reflection_mask = BikeVisual.BIKE_LAYER
 	probe.ambient_mode = ReflectionProbe.AMBIENT_ENVIRONMENT
 	probe.mesh_lod_threshold = 4.0
 	bike.add_child(probe)
