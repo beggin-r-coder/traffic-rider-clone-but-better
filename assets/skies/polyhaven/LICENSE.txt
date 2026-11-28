@@ -1,0 +1,5 @@
+Sky panoramas from Poly Haven (https://polyhaven.com/hdris), CC0 (public domain).
+"Pure sky" HDRIs, converted for the game by tools/sky_convert.py: tone-mapped (ACES) at an exposure
+chosen per time of day, sunsets with a golden-hour grade, cropped to the upper hemisphere
+(polar angle 0-93.6 deg) and resized to 3072 px wide.
+Skies: kloofendal_43d_clear_puresky, kloofendal_38d_partly_cloudy_puresky, sunflowers_puresky, farm_field_puresky, kloppenheim_05_puresky, qwantani_noon_puresky, kloppenheim_02_puresky, qwantani_night_puresky, qwantani_moonrise_puresky, overcast_soil_puresky, mud_road_puresky, kloofendal_overcast_puresky, kloofendal_misty_morning_puresky, kloppenheim_01_puresky, kloofendal_48d_partly_cloudy_puresky, citrus_orchard_road_puresky, kloppenheim_06_puresky, belfast_sunset_puresky, evening_road_01_puresky, qwantani_sunset_puresky, table_mountain_1_puresky, syferfontein_6d_clear_puresky

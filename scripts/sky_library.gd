@@ -1,21 +1,36 @@
 extends RefCounted
 class_name SkyLibrary
-## Cloudy sky panoramas (Screaming Brain Studios, CC0) grouped by time of day,
-## plus image analysis so the sun light, fog and ambient colours match the picture.
+## Sky panoramas grouped by time of day, plus image analysis so the sun light, fog and ambient
+## colours match the picture.
 
-const SETS := {
-	0: [4, 5, 6, 8, 16],          # Day
-	1: [2, 3, 7, 17, 21, 22],     # Sunset / golden hour
-	2: [11, 12, 25],              # Night / dusk
-	3: [1, 9, 10, 18, 20, 24],    # Cloudy
-}
+## Sky catalogue: Poly Haven "pure sky" panoramas (CC0), converted by tools/sky_convert.py to
+## LDR upper-hemisphere images (polar angle 0..v_range*180 deg). Each entry: id, tod
+## (day / sunset / night / cloudy), sun_u / sun_v (sun position measured on the HDR, in
+## full-panorama uv), has_sun, v_range.
+const DIR := "res://assets/skies/polyhaven/"
+const TOD_NAMES := ["day", "sunset", "night", "cloudy"]
+static var _catalog: Array = []
 
-static func path(n: int) -> String:
-	return "res://assets/skies/sky_%02d.png" % n
+static func catalog() -> Array:
+	if _catalog.is_empty():
+		var f := FileAccess.open(DIR + "skies.json", FileAccess.READ)
+		_catalog = JSON.parse_string(f.get_as_text())
+	return _catalog
 
+## Index (into the catalogue) of a sky for a time of day.
 static func pick(tod: int, rng_seed: int) -> int:
-	var list: Array = SETS.get(tod, SETS[0])
+	var want: String = TOD_NAMES[clampi(tod, 0, 3)]
+	var list: Array = []
+	for i in catalog().size():
+		if catalog()[i]["tod"] == want:
+			list.append(i)
 	return int(list[absi(rng_seed) % list.size()])
+
+static func entry(i: int) -> Dictionary:
+	return catalog()[clampi(i, 0, catalog().size() - 1)]
+
+static func path(i: int) -> String:
+	return DIR + String(entry(i)["id"]) + ".png"
 
 ## Direction (world, -Z forward) of panorama pixel (u, v) for a given rotation.
 static func uv_to_dir(u: float, v: float, rotation: float) -> Vector3:
@@ -24,12 +39,13 @@ static func uv_to_dir(u: float, v: float, rotation: float) -> Vector3:
 	return Vector3(sin(az) * r, cos(v * PI), -cos(az) * r).normalized()
 
 ## Returns {sun_u, sun_v, sun_color, horizon, zenith, brightness}.
-static func analyze(tex: Texture2D) -> Dictionary:
+static func analyze(tex: Texture2D, v_range: float = 1.0) -> Dictionary:
 	var img := tex.get_image()
 	if img.is_compressed():
 		img.decompress()
 	img = img.duplicate()
-	img.resize(256, 128, Image.INTERPOLATE_BILINEAR)
+	# Rows map to full-panorama v (128 rows = 0..1); cropped skies only hold the top v_range.
+	img.resize(256, maxi(int(round(128.0 * v_range)), 64), Image.INTERPOLATE_BILINEAR)
 	var best := -1.0
 	var bx := 0
 	var by := 0

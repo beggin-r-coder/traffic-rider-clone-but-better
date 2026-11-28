@@ -12,7 +12,8 @@ signal honk(distance: float)
 const NEAR_MISS_CLEAR := 1.3      # lateral gap (m) that counts as a near miss
 const PASS_CLEAR := 2.8           # lateral gap (m) for an ordinary close pass
 
-const KINDS := ["sedan", "sedan", "sedan", "hatch", "hatch", "suv", "suv", "van", "truck"]
+# "car" = one of the supplied photo-textured cars (CarPack); vans and trucks stay procedural.
+const KINDS := ["car", "car", "car", "car", "car", "car", "car", "van", "truck"]
 
 class Car:
 	var node: Node3D
@@ -38,6 +39,13 @@ class Car:
 	var glow: Node3D
 	var tail_flares: Array[MeshInstance3D] = []
 	var braking_shown := false
+	# pack cars
+	var pack := false
+	var wheels: Array[Node3D] = []
+	var wheel_r := 0.3
+	var wheel_angle := 0.0
+	var tail_lamps: Array[MeshInstance3D] = []
+	var blinkers := {}             # -1 / +1 -> [MeshInstance3D]
 
 var road: Road
 var cars: Array[Car] = []
@@ -134,6 +142,8 @@ func _try_spawn(player_s: float, player_v: float) -> void:
 	_spawn(kind, s, d, dir, player_s)
 
 func _spawn(kind: String, s: float, d: float, dir: int, player_s: float = 0.0) -> Car:
+	if kind == "car":
+		return _spawn_pack(rng.randi() % CarPack.count(), s, d, dir)
 	var spec := CarFactory.get_vehicle(kind)
 	var c := Car.new()
 	c.kind = kind
@@ -170,6 +180,85 @@ func _spawn(kind: String, s: float, d: float, dir: int, player_s: float = 0.0) -
 		gl.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		c.node.add_child(gl)
 		c.glow = gl
+	add_child(c.node)
+	cars.append(c)
+	_place(c)
+	return c
+
+# --- supplied photo-textured cars ---
+static var _lamp_quad: QuadMesh
+static var _mat_tail_dim: StandardMaterial3D
+static var _mat_tail_on: StandardMaterial3D
+static var _mat_amber: StandardMaterial3D
+
+func _lamp_mat(col: Color, energy: float) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.albedo_color = col
+	m.emission_enabled = true
+	m.emission = col
+	m.emission_energy_multiplier = energy
+	return m
+
+func _spawn_pack(idx: int, s: float, d: float, dir: int) -> Car:
+	if _lamp_quad == null:
+		_lamp_quad = QuadMesh.new()
+		_lamp_quad.size = Vector2(0.26, 0.09)
+	# Tail lamps: dim red normally (brighter with lights on), bright when braking.
+	_mat_tail_dim = _lamp_mat(Color(0.55, 0.03, 0.02), 1.6 if lights_on else 0.4)
+	_mat_tail_on = _lamp_mat(Color(1.0, 0.06, 0.03), 5.0)
+	_mat_amber = _lamp_mat(Color(1.0, 0.55, 0.05), 4.0)
+	var t: Dictionary = CarPack.template(idx)
+	var c := Car.new()
+	c.kind = "car"
+	c.pack = true
+	c.s = s
+	c.d = d
+	c.target_d = d
+	c.dir = dir
+	c.length = t["length"]
+	c.width = minf(t["width"], 1.85)      # mirrors excluded for collisions
+	c.wheel_r = t["wheel_r"]
+	var lane_factor := 1.0 - absf(d) / (Road.LANE_W * 2.0) * 0.25
+	c.cruise = rng.randf_range(19.0, 28.0) * lane_factor
+	c.speed = c.cruise
+	c.lc_timer = rng.randf_range(3.0, 12.0)
+	c.node = Node3D.new()
+	var body := CarPack.instance(idx)
+	c.node.add_child(body)
+	for wn in ["WheelF", "WheelR"]:
+		c.wheels.append(body.get_node(wn))
+	for m in body.find_children("*", "MeshInstance3D", true, false):
+		(m as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	var h: float = t["height"]
+	var rz: float = t["rear_z"]
+	var fz: float = t["front_z"]
+	var hx := c.width * 0.5 - 0.2
+	for side: float in [-1.0, 1.0]:
+		var lamp := MeshInstance3D.new()
+		lamp.mesh = _lamp_quad
+		lamp.material_override = _mat_tail_dim
+		lamp.position = Vector3(side * hx, h * 0.66, rz + 0.01)
+		lamp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		c.node.add_child(lamp)
+		c.tail_lamps.append(lamp)
+		# Indicators: small amber lamps at the front and rear corners of each side.
+		var list: Array = []
+		for z_end in [[rz + 0.012, 0.0], [fz - 0.012, PI]]:
+			var b := MeshInstance3D.new()
+			var q := QuadMesh.new()
+			q.size = Vector2(0.1, 0.07)
+			b.mesh = q
+			b.material_override = _mat_amber
+			b.position = Vector3(side * (c.width * 0.5 - 0.06), h * (0.62 if z_end[1] == 0.0 else 0.5), z_end[0])
+			b.rotation.y = z_end[1]
+			b.visible = false
+			b.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			c.node.add_child(b)
+			list.append(b)
+		c.blinkers[int(side)] = list
+	if lights_on:
+		_add_light_flares(c, "car")
 	add_child(c.node)
 	cars.append(c)
 	_place(c)
@@ -259,6 +348,10 @@ func _drive(c: Car, dt: float, player_s: float, player_d: float, player_v: float
 	c.braking = acc < -1.0
 	c.speed = maxf(0.0, c.speed + acc * dt)
 	c.s += c.speed * c.dir * dt
+	if c.pack:
+		c.wheel_angle = fmod(c.wheel_angle - c.speed * dt / maxf(c.wheel_r, 0.1), TAU)
+		for w in c.wheels:
+			w.rotation.x = c.wheel_angle
 	# --- lane changes ---
 	c.lc_timer -= dt
 	if c.lc_timer <= 0.0 and absf(c.target_d - c.d) < 0.05:
@@ -306,6 +399,19 @@ func _place(c: Car) -> void:
 		yaw += PI
 	t.basis = t.basis * Basis(Vector3.UP, yaw)
 	c.node.transform = t
+	if c.pack:
+		if c.braking != c.braking_shown:
+			c.braking_shown = c.braking
+			for l in c.tail_lamps:
+				l.material_override = _mat_tail_on if c.braking else _mat_tail_dim
+			for f in c.tail_flares:
+				f.material_override = _flare_brake if c.braking else _flare_tail
+		var on := c.blink != 0 and fmod(Time.get_ticks_msec() / 1000.0, 0.7) < 0.35
+		for side in c.blinkers:
+			var lit: bool = on and int(side) == c.blink
+			for b in c.blinkers[side]:
+				b.visible = lit
+		return
 	var tail_mat := CarFactory.mat_tail_brake if c.braking else CarFactory.mat_tail
 	c.mesh.set_surface_override_material(c.tail_surface, tail_mat)
 	if c.braking != c.braking_shown and not c.tail_flares.is_empty():

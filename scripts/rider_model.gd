@@ -166,6 +166,7 @@ func _ready() -> void:
 		d["toe_end"] = _b.get(src.get("toe_end", ""), -1)
 		_side[side] = d
 	_measure_rig()
+	_load_surface()
 	update_pose(1.0)
 	_head_rest = head_position()
 
@@ -469,7 +470,7 @@ func update_pose(dt: float) -> void:
 		return
 	var k := 1.0 - exp(-14.0 * dt)
 	_thr_s = lerpf(_thr_s, throttle, k)
-	_brk_cover = move_toward(_brk_cover, 1.0 if brake > 0.04 else 0.0, dt * 9.0)
+	_brk_cover = move_toward(_brk_cover, 1.0 if brake > 0.04 else 0.0, dt * 6.0)
 	_brk_pull = lerpf(_brk_pull, brake, k)
 	# Body motion is driven by damped springs (slightly under-damped), so it has weight: it lags a
 	# quick input, catches up and settles with a little overshoot instead of snapping to a pose.
@@ -553,7 +554,7 @@ func update_pose(dt: float) -> void:
 	var sp01 := clampf(speed / 50.0, 0.0, 1.0)
 	hip_target.y += (sin(_t * 5.1) * 0.6 + sin(_t * 8.3 + 1.1) * 0.4) * 0.002 * sp01
 	_move(hips, hip_target - _g[hips].origin)
-	var base_pitch := deg_to_rad(42.0 + 5.0 * _crouch + 8.0 * _tuck + 10.0 * wheelie01)
+	var base_pitch := deg_to_rad(42.0 + _post("crouch") + 5.0 * _crouch + 8.0 * _tuck + 10.0 * wheelie01)
 	_rot(hips, Vector3.RIGHT, base_pitch, _g[hips].origin)
 
 	# --- spine curve: more tuck at speed ---
@@ -571,13 +572,14 @@ func update_pose(dt: float) -> void:
 	_rot(hips, fwd, deg_to_rad(_hang * 12.0), _g[hips].origin)
 	_rot(spine[1], fwd, deg_to_rad(_upper * 9.0 + _hang * 8.0), _g[spine[1]].origin)
 	_rot(spine[2], fwd, deg_to_rad(_upper * 6.0 + _hang * 5.0), _g[spine[2]].origin)
+	_keep_torso_clear(spine)
 
 	# --- head up, eyes level, looking a touch into the turn ---
 	var torso_pitch := 42.0 + 5.0 * _crouch + 8.0 * _tuck + 18.0 + 6.0 * _crouch + 9.0 * _tuck + rad_to_deg(_pitch_extra)
 	var neck := _bi(prof["neck"])
 	var head := _bi(prof["head"])
 	_rot(neck, Vector3.RIGHT, deg_to_rad(-torso_pitch * 0.55), _g[neck].origin)
-	_rot(head, Vector3.RIGHT, deg_to_rad(-torso_pitch * float(prof.get("head_comp", 0.38))), _g[head].origin)
+	_rot(head, Vector3.RIGHT, deg_to_rad(-torso_pitch * float(prof.get("head_comp", 0.38)) + _post("head")), _g[head].origin)
 	# Look through the corner, eyes levelled against the lean.
 	_rot(head, up, deg_to_rad(-_look * 18.0 - _glance * 38.0), _g[head].origin)
 	# Breathing: a slow rise and fall of the chest.
@@ -594,7 +596,7 @@ func update_pose(dt: float) -> void:
 	for side: float in [1.0, -1.0]:
 		_pose_leg(side)
 
-	_apply()
+	_apply(dt)
 
 ## One step of a damped spring towards `target`: returns (position, velocity).
 static func _spring(x: float, v: float, target: float, w: float, zeta: float, dt: float) -> Vector2:
@@ -613,7 +615,7 @@ func _target_pitch_extra(hips: int) -> float:
 	var l_arm := (_g[d["fore"]].origin - _g[d["arm"]].origin).length() + (_g[d["hand"]].origin - _g[d["fore"]].origin).length()
 	var grip := _sk(GRIP_IN.lerp(GRIP_OUT, 0.48))
 	# Tucked: shoulders down near the bars (elbows bent in); braking: arms near straight, braced.
-	var want := l_arm * (0.86 - 0.07 * _crouch - 0.13 * _tuck + 0.07 * _situp - 0.08 * wheelie01) + 0.035   # wrist a few cm behind the grip centre
+	var want := l_arm * (0.86 + _post("reach") - 0.07 * _crouch - 0.13 * _tuck + 0.07 * _situp - 0.08 * wheelie01) + 0.035   # wrist a few cm behind the grip centre
 	var hp := _g[hips].origin
 	var sh := _g[d["arm"]].origin
 	# Shoulder moves on a circle about the hip joint (pitch axis = X). Search the pitch numerically.
@@ -673,7 +675,7 @@ func _pose_arm(side: float) -> void:
 	# the tank (its elbow tucks in).
 	var hg_a := clampf(absf(_hang), 0.0, 1.0)
 	var in_arm := 1.0 if signf(_hang) == side else -1.0
-	var pole := (out * (0.55 + 0.35 * in_arm * hg_a) + Vector3.DOWN * (0.75 + 0.2 * maxf(in_arm, 0.0) * hg_a) + Vector3(0, 0, -0.35)).normalized()
+	var pole := (out * (0.55 + _post("elbow_out") + 0.35 * in_arm * hg_a) + Vector3.DOWN * (0.75 + 0.2 * maxf(in_arm, 0.0) * hg_a) + Vector3(0, 0, -0.35)).normalized()
 	_two_bone(arm, fore, hand, wrist_target, pole)
 	# Straighten the wrist: real riders keep the hand roughly in line with the forearm. Blend the
 	# hand direction towards the forearm's line (while still reaching over the grip) and re-solve.
@@ -683,6 +685,13 @@ func _pose_arm(side: float) -> void:
 		hand_dir = (hand_dir + front_r * (0.25 - hand_dir.dot(front_r))).normalized()
 	wrist_target = knuckles - hand_dir * hand_len
 	_two_bone(arm, fore, hand, wrist_target, pole)
+	# Keep the elbow and forearm out of the tank: swing the elbow further out (and less down)
+	# until the arm clears the bodywork.
+	for it in 6:
+		if _arm_clearance(arm, fore, hand) >= 0.0:
+			break
+		pole = (pole + out * 0.45 + Vector3.UP * 0.12).normalized()
+		_two_bone(arm, fore, hand, wrist_target, pole)
 	# Lock the wrist exactly on target and orient the hand along the grip.
 	_move(hand, wrist_target - _g[hand].origin)
 	var cur_f := _knuckle(sd) - _g[hand].origin
@@ -725,10 +734,12 @@ func _pose_arm(side: float) -> void:
 		var chain: Array = fingers[fi]
 		# Four-finger rigs: index + middle go to the lever. Mitten rigs: the whole mitten does.
 		var lever_finger: bool = fingers.size() == 1 or fi <= 1
-		if lever_finger and on_lever > 0.5:
-			_wrap_chain(chain, lever_c, 0.011, axis, front_r, top_r)
-		else:
-			_wrap_chain(chain, center, wrap_r + (0.002 if fi == 3 else 0.0), axis, front_r, top_r)
+		# Fingers move smoothly from the grip to the lever: the circle they curl around slides
+		# from the grip to the lever (no one-frame jump between two different wraps).
+		var e := smoothstep(0.0, 1.0, on_lever) if lever_finger else 0.0
+		var wc := center.lerp(lever_c, e)
+		var wrr := lerpf(wrap_r + (0.002 if fi == 3 else 0.0), 0.016, e)
+		_wrap_chain(chain, wc, wrr, axis, front_r, top_r)
 	# Thumb wraps under the inner side of the grip, coming from behind.
 	var inner := -axis
 	var tb: Array = sd["thumb"]
@@ -753,25 +764,34 @@ func _wrap_chain(bones: Array, c: Vector3, r: float, axis: Vector3, e1: Vector3,
 			continue
 		var p2 := Vector2((p - c).dot(e1), (p - c).dot(e2))
 		var target2: Vector2
-		var d := p2.length()
-		if d > r + l:
-			target2 = p2 + (-p2).normalized() * l        # too far: reach straight in
-		elif d < absf(r - l):
-			# Inside the ring: step tangentially (clockwise in e1/e2 = forward -> down).
-			var tang := Vector2(p2.y, -p2.x).normalized()
-			target2 = p2 + tang * l
+		var d := maxf(p2.length(), 1e-5)
+		var toward := -p2 / d
+		if d >= r + l:
+			target2 = p2 + toward * l                    # too far: reach straight in
+		elif l >= r + d:
+			target2 = p2 + toward * l                    # segment longer than the ring: through the centre
+		elif r >= l + d:
+			target2 = p2 - toward * l                    # deep inside a big ring: straight out
 		else:
-			# Circle-circle intersection; take the one that advances clockwise.
+			# Circle-circle intersection. Pick the solution that advances clockwise, but keep the
+			# one chosen last frame when both are close (no flipping between sides).
 			var a := (d * d + l * l - r * r) / (2.0 * d)
 			var h := sqrt(maxf(l * l - a * a, 0.0))
-			var mid := p2 + (-p2 / d) * a
-			var perp := Vector2(-(-p2.y / d), -p2.x / d)
+			var mid := p2 + toward * a
+			var perp := Vector2(-toward.y, toward.x)
 			var c1 := mid + perp * h
 			var c2 := mid - perp * h
 			var ap := atan2(p2.y, p2.x)
 			var d1 := fposmod(ap - atan2(c1.y, c1.x), TAU)
 			var d2 := fposmod(ap - atan2(c2.y, c2.x), TAU)
 			target2 = c1 if d1 < d2 else c2
+			var key: int = bones[j]
+			if _wrap_prev.has(key):
+				var prev_t: Vector2 = _wrap_prev[key]
+				var alt := c2 if target2 == c1 else c1
+				if alt.distance_to(prev_t) + 0.002 < target2.distance_to(prev_t):
+					target2 = alt
+			_wrap_prev[key] = target2
 		var cur_ang := atan2(seg2.y, seg2.x)
 		var want_ang := atan2(target2.y - p2.y, target2.x - p2.x)
 		var delta := wrapf(want_ang - cur_ang, -PI, PI)
@@ -822,12 +842,140 @@ func _pose_leg(side: float) -> void:
 		want_f = want_f.lerp((Vector3(0, 0, 1) * 0.9 + Vector3.DOWN * 0.15 + out * 0.2).normalized(), e).normalized()
 		pole = pole.lerp((Vector3(0, 0, 1) + out * 0.5).normalized(), e).normalized()
 	_two_bone(up_leg, leg, foot, ankle, pole)
+	# Knee and thigh stay outside the tank / fairing sides.
+	for it in 6:
+		if _leg_clearance(up_leg, leg) >= 0.0:
+			break
+		pole = (pole + out * 0.4).normalized()
+		_two_bone(up_leg, leg, foot, ankle, pole)
 	_move(foot, ankle - _g[foot].origin)
 	var cur_f := _toe_pt(sd) - _g[foot].origin
 	_orient(foot, cur_f, Vector3(-1, 0, 0), want_f, Vector3(-1, 0, 0))
 	# Toes flat-ish on the peg rather than pointing down.
 	if sd["toe"] >= 0 and sd["toe_end"] >= 0:
 		_aim(sd["toe"], sd["toe_end"], _g[sd["toe"]].origin + (Vector3(0, 0, 1) + out * 0.1).normalized() * 0.1)
+
+## Per-bike riding posture value (BikeDefs "posture").
+func _post(key: String) -> float:
+	return float((def.get("posture", {}) as Dictionary).get(key, 0.0))
+
+# ------------------------------------------------------------------ bodywork clearance
+# Baked per bike by scripts/tools/bike_surface.gd: the top surface (max y per x,z) and the side
+# profile (max |x| per y,z) of the bodywork, in bike space, on a 2 cm grid.
+var _top := PackedFloat32Array()
+var _side_prof := PackedFloat32Array()
+var _grid: Array = []
+var _probe_grid: Array = []     # surface kept for measuring even with --noclear
+var _probe_top := PackedFloat32Array()
+var _probe_side := PackedFloat32Array()
+
+func _load_surface() -> void:
+	if Game.has_flag("noclear"):
+		return
+	var path := "res://assets/bikes/surface_%s.res" % String(def.get("id", "r1"))
+	if not ResourceLoader.exists(path):
+		return
+	var r: Resource = load(path)
+	_top = r.get_meta("top")
+	_side_prof = r.get_meta("side")
+	_grid = r.get_meta("grid")
+
+## Highest bodywork point within `rad` of (x, z), bike space (-1 if none).
+func _top_at(x: float, z: float, rad: float = 0.06) -> float:
+	if _grid.is_empty():
+		return -1.0
+	var x0: float = _grid[0]
+	var z0: float = _grid[1]
+	var st: float = _grid[3]
+	var nx: int = _grid[4]
+	var nz: int = _grid[5]
+	var r := int(ceil(rad / st))
+	var cx := int(floor((x - x0) / st))
+	var cz := int(floor((z - z0) / st))
+	var best := -1.0
+	for dz in range(-r, r + 1):
+		var iz := cz + dz
+		if iz < 0 or iz >= nz:
+			continue
+		for dx in range(-r, r + 1):
+			var ix := cx + dx
+			if ix < 0 or ix >= nx:
+				continue
+			best = maxf(best, _top[iz * nx + ix])
+	return best
+
+## Half-width of the bodywork at height y and position z (bike space).
+func _side_at(y: float, z: float) -> float:
+	if _grid.is_empty():
+		return 0.0
+	var z0: float = _grid[1]
+	var y0: float = _grid[2]
+	var st: float = _grid[3]
+	var nz: int = _grid[5]
+	var ny: int = _grid[6]
+	var iz := int(floor((z - z0) / st))
+	var iy := int(floor((y - y0) / st))
+	var best := 0.0
+	for dz in [-1, 0, 1]:
+		for dy in [-1, 0, 1]:
+			var a: int = iz + dz
+			var b: int = iy + dy
+			if a >= 0 and a < nz and b >= 0 and b < ny:
+				best = maxf(best, _side_prof[a * ny + b])
+	return best
+
+## Gap (m) between a body point (skeleton space) with the given thickness and the top surface;
+## negative = inside the bodywork.
+func _gap(p_sk: Vector3, thick: float, rad: float = 0.06) -> float:
+	var b := _sk(p_sk)
+	var t := _top_at(b.x, b.z, rad)
+	if t < 0.0:
+		return 1.0
+	return b.y - thick - t
+
+## Torso: belly, chest and neck must stay a body-thickness above the tank/seat/fairing. Lift the
+## upper body (less forward pitch about the lowest spine joint) by just enough.
+func _keep_torso_clear(spine: Array) -> void:
+	if _grid.is_empty():
+		return
+	# The lowest spine joint sits on the seat (that's the hips); check the chest and above.
+	var thick := [0.0, 0.13, 0.12]
+	for it in 5:
+		var worst := 0.0
+		for i in range(1, 3):
+			var g := _gap(_g[spine[i]].origin, thick[i], 0.1)
+			worst = minf(worst, g)
+		var g_neck := _gap(_g[_bi(prof["neck"])].origin, 0.1, 0.1)
+		worst = minf(worst, g_neck)
+		if worst >= -0.002:
+			break
+		var piv := _g[spine[0]].origin
+		var dist := maxf((_g[_bi(prof["neck"])].origin - piv).length(), 0.2)
+		_rot(spine[0], Vector3.RIGHT, -asin(clampf(-worst / dist, 0.0, 0.5)) * 1.1, piv)
+
+## Arm clearance: worst gap of elbow, upper-arm middle and the rear half of the forearm.
+func _arm_clearance(arm: int, fore: int, hand: int) -> float:
+	if _grid.is_empty():
+		return 1.0
+	var sh := _g[arm].origin
+	var el := _g[fore].origin
+	var wr := _g[hand].origin
+	var g := _gap(el, 0.055)
+	g = minf(g, _gap(sh.lerp(el, 0.6), 0.06))
+	g = minf(g, _gap(el.lerp(wr, 0.35), 0.05))
+	return g
+
+## Leg clearance against the side profile: knee and lower thigh outside the bodywork.
+func _leg_clearance(up_leg: int, leg: int) -> float:
+	if _grid.is_empty():
+		return 1.0
+	var worst := 1.0
+	for t in [0.65, 1.0]:
+		var p := _sk(_g[up_leg].origin.lerp(_g[leg].origin, t))
+		var half := _side_at(p.y, p.z)
+		if half > 0.0:
+			worst = minf(worst, absf(p.x) - (half + 0.065))
+	return worst
 
 ## Knee slider point (outside-front of the knee) in the bike's leaning frame, for knee-down sparks.
 func knee_point(side: float) -> Vector3:
@@ -883,10 +1031,29 @@ func update_crash_pose(t: float, ground: float) -> void:
 		_rot(sd["leg"], Vector3.RIGHT, deg_to_rad(lerpf(55.0, 20.0, ground) + 30.0 * absf(sin(t * 6.0 + ph)) * fl), _g[sd["leg"]].origin)
 	_apply()
 
-## Convert working globals back to local bone poses.
-func _apply() -> void:
+## Convert working globals back to local bone poses. Finger and thumb joints are eased over a few
+## frames so a change of grip (grip <-> brake/clutch lever) never pops from one frame to the next.
+var _finger_bones := {}
+var _wrap_prev := {}            # finger bone -> last wrap target (keeps the solver on one side)
+var _finger_q := {}
+
+func _apply(dt: float = 1.0) -> void:
+	if _finger_bones.is_empty():
+		for side: float in [1.0, -1.0]:
+			var sd: Dictionary = _side[side]
+			for chain: Array in sd["fingers"]:
+				for b in chain:
+					_finger_bones[b] = true
+			for b in sd["thumb"]:
+				_finger_bones[b] = true
+	var k := 1.0 - exp(-16.0 * dt) if dt < 0.5 else 1.0
 	for i in _g.size():
 		var p := skel.get_bone_parent(i)
 		var local: Transform3D = _g[i] if p < 0 else _g[p].affine_inverse() * _g[i]
+		var q := local.basis.get_rotation_quaternion()
+		if _finger_bones.has(i):
+			if _finger_q.has(i):
+				q = (_finger_q[i] as Quaternion).slerp(q, k)
+			_finger_q[i] = q
 		skel.set_bone_pose_position(i, local.origin)
-		skel.set_bone_pose_rotation(i, local.basis.get_rotation_quaternion())
+		skel.set_bone_pose_rotation(i, q)

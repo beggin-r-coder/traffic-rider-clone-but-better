@@ -20,6 +20,8 @@ const LIST := [
 		"lever_pivot": Vector3(0.238, 0.952, -0.494),
 		"peg": Vector3(0.245, 0.455, 0.340), "seat": Vector3(0.0, 0.925, 0.35),
 		"mirror_cam": Vector3(0.0, 1.22, -0.25),
+		# riding posture: R1 = aggressive superbike crouch
+		"posture": {"crouch": 3.0, "elbow_out": 0.0, "reach": 0.0, "head": 0.0},
 		"exhaust_mats": ["Muffler", "Muffler-Aluminum"],
 		"disc_mats": ["Brake_Discs"],
 	},
@@ -68,6 +70,8 @@ const LIST := [
 		"peg": Vector3(0.235, 0.405, 0.265), "seat": Vector3(0.0, 0.84, 0.35),
 		"dash": {"center": Vector3(0.0, 0.985, -0.55), "size": Vector2(0.17, 0.066), "tilt": 52.0},
 		"mirror_cam": Vector3(0.0, 1.13, -0.25),
+		# H2: wide bars and a big, heavy bike: arms wider, elbows out, a slightly more upright upper body
+		"posture": {"crouch": -2.0, "elbow_out": 0.18, "reach": 0.02, "head": -3.0},
 		"exhaust_meshes": ["Mesh_0001_rip"],
 		"disc_meshes": ["Mesh_0014_rip"],
 	},
@@ -98,6 +102,8 @@ const LIST := [
 		"peg": Vector3(0.225, 0.37, 0.29), "seat": Vector3(0.0, 0.868, 0.37),
 		"dash": {"decal_mesh": "Dashboard_001", "style": "zx6r"},
 		"mirror_cam": Vector3(0.0, 1.12, -0.25),
+		# ZX-6R: compact supersport: deepest crouch, elbows tucked in, head low behind the screen
+		"posture": {"crouch": 6.0, "elbow_out": -0.12, "reach": -0.03, "head": 3.0},
 		"exhaust_meshes": ["Exhaust"],
 		"disc_meshes": ["Brakes Too"],
 	},

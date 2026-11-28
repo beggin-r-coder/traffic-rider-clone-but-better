@@ -1,0 +1,178 @@
+[
+ {
+  "sun_u": 0.582,
+  "sun_v": 0.2997,
+  "has_sun": true,
+  "v_range": 0.52,
+  "id": "citrus_orchard_road_puresky",
+  "tod": "day"
+ },
+ {
+  "sun_u": 0.6012,
+  "sun_v": 0.2167,
+  "has_sun": false,
+  "v_range": 0.52,
+  "id": "farm_field_puresky",
+  "tod": "day"
+ },
+ {
+  "sun_u": 0.6001,
+  "sun_v": 0.2894,
+  "has_sun": true,
+  "v_range": 0.52,
+  "id": "kloofendal_38d_partly_cloudy_puresky",
+  "tod": "day"
+ },
+ {
+  "sun_u": 0.6002,
+  "sun_v": 0.2615,
+  "has_sun": true,
+  "v_range": 0.52,
+  "id": "kloofendal_43d_clear_puresky",
+  "tod": "day"
+ },
+ {
+  "sun_u": 0.5951,
+  "sun_v": 0.2346,
+  "has_sun": true,
+  "v_range": 0.52,
+  "id": "kloofendal_48d_partly_cloudy_puresky",
+  "tod": "day"
+ },
+ {
+  "sun_u": 0.5997,
+  "sun_v": 0.0859,
+  "has_sun": true,
+  "v_range": 0.52,
+  "id": "kloppenheim_05_puresky",
+  "tod": "day"
+ },
+ {
+  "sun_u": 0.6002,
+  "sun_v": 0.2232,
+  "has_sun": true,
+  "v_range": 0.52,
+  "id": "qwantani_noon_puresky",
+  "tod": "day"
+ },
+ {
+  "sun_u": 0.6012,
+  "sun_v": 0.2597,
+  "has_sun": true,
+  "v_range": 0.52,
+  "id": "sunflowers_puresky",
+  "tod": "day"
+ },
+ {
+  "sun_u": 0.5996,
+  "sun_v": 0.4858,
+  "has_sun": false,
+  "v_range": 0.52,
+  "id": "belfast_sunset_puresky",
+  "tod": "sunset"
+ },
+ {
+  "sun_u": 0.602,
+  "sun_v": 0.4312,
+  "has_sun": false,
+  "v_range": 0.52,
+  "id": "evening_road_01_puresky",
+  "tod": "sunset"
+ },
+ {
+  "sun_u": 0.6046,
+  "sun_v": 0.4552,
+  "has_sun": true,
+  "v_range": 0.52,
+  "id": "kloppenheim_06_puresky",
+  "tod": "sunset"
+ },
+ {
+  "sun_u": 0.6,
+  "sun_v": 0.4662,
+  "has_sun": true,
+  "v_range": 0.52,
+  "id": "qwantani_sunset_puresky",
+  "tod": "sunset"
+ },
+ {
+  "sun_u": 0.5994,
+  "sun_v": 0.4677,
+  "has_sun": true,
+  "v_range": 0.52,
+  "id": "syferfontein_6d_clear_puresky",
+  "tod": "sunset"
+ },
+ {
+  "sun_u": 0.6378,
+  "sun_v": 0.4293,
+  "has_sun": true,
+  "v_range": 0.52,
+  "id": "table_mountain_1_puresky",
+  "tod": "sunset"
+ },
+ {
+  "sun_u": 0.5992,
+  "sun_v": 0.3943,
+  "has_sun": true,
+  "v_range": 0.52,
+  "id": "kloppenheim_02_puresky",
+  "tod": "night"
+ },
+ {
+  "sun_u": 0.6002,
+  "sun_v": 0.4222,
+  "has_sun": true,
+  "v_range": 0.52,
+  "id": "qwantani_moonrise_puresky",
+  "tod": "night"
+ },
+ {
+  "sun_u": 0.6149,
+  "sun_v": 0.4102,
+  "has_sun": true,
+  "v_range": 0.52,
+  "id": "qwantani_night_puresky",
+  "tod": "night"
+ },
+ {
+  "sun_u": 0.6157,
+  "sun_v": 0.2537,
+  "has_sun": false,
+  "v_range": 0.52,
+  "id": "kloofendal_misty_morning_puresky",
+  "tod": "cloudy"
+ },
+ {
+  "sun_u": 0.5922,
+  "sun_v": 0.3729,
+  "has_sun": false,
+  "v_range": 0.52,
+  "id": "kloofendal_overcast_puresky",
+  "tod": "cloudy"
+ },
+ {
+  "sun_u": 0.5998,
+  "sun_v": 0.4797,
+  "has_sun": true,
+  "v_range": 0.52,
+  "id": "kloppenheim_01_puresky",
+  "tod": "cloudy"
+ },
+ {
+  "sun_u": 0.2544,
+  "sun_v": 0.1567,
+  "has_sun": false,
+  "v_range": 0.52,
+  "id": "mud_road_puresky",
+  "tod": "cloudy"
+ },
+ {
+  "sun_u": 0.4672,
+  "sun_v": 0.3064,
+  "has_sun": false,
+  "v_range": 0.52,
+  "id": "overcast_soil_puresky",
+  "tod": "cloudy"
+ }
+]

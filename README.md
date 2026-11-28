@@ -25,7 +25,8 @@ into real curves. Inspired by the traffic-racer genre, with a focus on:
   RPM loops and cross-faded, plus wind, tyre roar, rail scrape, horns, near-miss whoosh, crash.
 - **Modes**: One-Way, Two-Way (oncoming lane = x2 score), Time Trial (checkpoints add time).
   **Time of day**: Day, Sunset, Night (headlight + street-light pools) and Cloudy. Each run picks one of
-  20 hand-picked cloudy sky panoramas for that time of day; the sun light, fog, ambient light and
+  22 real sky panoramas (Poly Haven HDRIs: 8 day, 6 golden-hour sunsets, 3 starry nights, 5 overcast)
+  for that time of day; the sun light, fog, ambient light and
   distant mountains are tinted from the picture so everything matches.
 
 ## Screenshots
@@ -68,6 +69,27 @@ Toggle **Weather: Rain** in the menu (any time of day; `--rain` on the command l
 ![](docs/rain_cockpit.png)
 ![](docs/rain_chase.png)
 ![](docs/rain_night.png)
+
+## Skies
+
+The skies are Poly Haven "pure sky" HDRIs (photographed skies with the ground removed, CC0).
+`tools/sky_convert.py` turns each 4K HDR into a game panorama: the sun position is measured on the
+HDR data, the image is tone-mapped (ACES) at an exposure chosen for its time of day (sunsets are
+exposed for the glow around the sun and get a golden-hour grade towards the horizon; nights stay
+dark so the real stars and Milky Way show), and only the upper hemisphere is kept (the ground below
+the horizon is never visible), at 3072 px wide: about 1.5x sharper than before at the same size.
+`assets/skies/polyhaven/skies.json` lists each sky's time of day and sun position; the game picks
+one per run and matches the sunlight, fog and ambient colour to it. `--sky=N` forces one.
+
+## Traffic
+
+Traffic uses the supplied **Traffic Car Pack** (`assets/traffic/`): five photo-textured cars (a coupe
+and four hatchbacks) in one FBX. `scripts/car_pack.gd` extracts each car once, normalises it
+(-Z forward, origin on the ground between the axles, real-world size: 4.0-4.7 m long, 33 cm wheels),
+applies its texture and builds spinning front/rear wheel pivots. Each traffic car gets tail lamps that
+brighten when it brakes, amber indicators that flash before it changes lanes, and headlight/taillight
+flares at night or in the rain. Vans and lorries are still the procedural ones, mixed in occasionally.
+`res://scenes/cars_view.tscn` renders the cars lined up next to the R1.
 
 ## Bikes
 
@@ -189,6 +211,20 @@ The rider and bike behave like a racing game, not a static model:
 - **Tuck**: on fast straights (after holding the throttle for a moment) the rider slides back and
   drops flat onto the tank, head behind the screen, and stays tucked through brief throttle lifts. In the cockpit view the camera goes down with the head, and you look
   over the dash through the screen.
+- **No clipping**: `scripts/tools/bike_surface.gd` bakes each bike's bodywork into a top-surface
+  height map and a side profile (2 cm grid, `assets/bikes/surface_<id>.res`). Every frame the rider is
+  checked against it: the chest and neck stay a body-thickness above the tank (in the full tuck the
+  rider lies along the tank instead of sinking into it), the elbows and forearms swing out until they
+  clear it when leaning, and the knees stay outside the tank and fairing sides. Measured before/after
+  over cruise, tuck, both leans, knee-down and braking on all three bikes: up to 20 cm inside the
+  bodywork before, within 1 cm of the surface or outside it after (`--clearance` in the pose tool).
+- **Per-bike riding position**: on top of each bike's own grips, pegs and seat, each bike has a posture:
+  the R1 a superbike crouch, the H2 wider elbows and a slightly more upright upper body for its wide
+  bars, the ZX-6R the deepest supersport crouch with the elbows tucked in and the head low.
+- **Brake hand**: the fingers slide smoothly from the grip to the lever (the circle they curl around
+  moves from the grip to the lever) and the finger joints are eased, so pressing or releasing the brake
+  never makes the glove pop; the finger solver also stays on the same side of the grip from frame to
+  frame. Largest fingertip movement in one frame during a brake press: 6.6-8 cm before, 0.7-1.5 cm after.
 - **Fluid body**: the rider's body is driven by damped springs (slightly under-damped), so it has
   weight: it lags a quick input, catches up and settles with a little overshoot. The faster you go,
   the further forward the rider leans into the wind. As soon as you lean, the body tilts to that
@@ -365,5 +401,6 @@ tool on any other recording (e.g. a licensed Yamaha R1 recording) to swap the ba
 - Older rider: the supplied "bike rider 3D" avatar (Ready Player Me based), posed procedurally.
 - Engine sound: "S1000R Black Widow Exhaust Road Test" by Joe.L85 and "Large backfiring motorbike
   passes by." by mudflea2 (Freesound, CC0).
-- Skies: "Cloudy Skyboxes" by Screaming Brain Studios, CC0 (`assets/skies/`).
+- Skies: 22 "pure sky" HDRIs from [Poly Haven](https://polyhaven.com/hdris), CC0
+  (`assets/skies/polyhaven/`, list in `LICENSE.txt`), converted with `tools/sky_convert.py`.
 - Everything else (lane markings, scenery, cars, audio, UI) is procedural.

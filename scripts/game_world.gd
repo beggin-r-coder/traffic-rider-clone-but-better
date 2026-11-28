@@ -168,6 +168,7 @@ func _setup_rain() -> void:
 	rain.setup(rider, road, self)
 	rider.grip = 0.78
 	CarFactory.set_wet(true)
+	CarPack.set_wet(true)
 	CarFactory.set_night(true)          # lights on in the rain
 	audio.raining = true
 	var rm: ShaderMaterial = road._mat_road
@@ -208,13 +209,19 @@ func _build_environment() -> void:
 	if Game.rain and tod != Game.TimeOfDay.NIGHT:
 		sky_tod = Game.TimeOfDay.CLOUDY
 	var sky_id := int(Game.flag("sky", str(SkyLibrary.pick(sky_tod, Game.run_seed))))
+	var sky_e := SkyLibrary.entry(sky_id)
 	var pano: Texture2D = load(SkyLibrary.path(sky_id))
-	var info := SkyLibrary.analyze(pano)
+	var v_range := float(sky_e.get("v_range", 1.0))
+	var info := SkyLibrary.analyze(pano, v_range)
+	# Sun position measured on the HDR source (more precise than the clipped LDR image).
+	info["sun_u"] = float(sky_e["sun_u"])
+	info["sun_v"] = float(sky_e["sun_v"])
 	sky_info = info
-	sky_info["id"] = sky_id
+	sky_info["id"] = sky_e["id"]
 	var sky_mat := ShaderMaterial.new()
 	sky_mat.shader = preload("res://shaders/sky_panorama.gdshader")
 	sky_mat.set_shader_parameter("panorama", pano)
+	sky_mat.set_shader_parameter("v_range", v_range)
 	var sky := Sky.new()
 	sky.sky_material = sky_mat
 	sky.radiance_size = Sky.RADIANCE_SIZE_128 if Game.quality > 0 else Sky.RADIANCE_SIZE_64
@@ -260,10 +267,10 @@ func _build_environment() -> void:
 			min_elev = deg_to_rad(6.0)
 		Game.TimeOfDay.NIGHT:
 			desired_az = deg_to_rad(25.0)
-			exposure = 0.32
+			exposure = 1.0          # the night panoramas are exposed dark already (real stars)
 			sun_energy = 0.28
 			amb_energy = 0.55
-			sky_mat.set_shader_parameter("star_amount", 1.0)
+			sky_mat.set_shader_parameter("star_amount", 0.35)
 			sky_mat.set_shader_parameter("sun_boost", 1.0)
 		Game.TimeOfDay.CLOUDY:
 			desired_az = deg_to_rad(40.0)

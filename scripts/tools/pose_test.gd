@@ -5,6 +5,9 @@ extends Node3D
 var bike: BikeVisual
 var rider: RiderModel
 var cam: Camera3D
+var _prev_hb := Basis()
+var _prev_el := Vector3.ZERO
+var _prev_kn := Vector3.ZERO
 
 func _ready() -> void:
 	if get_tree().current_scene == self:
@@ -70,6 +73,77 @@ func run(dir: String) -> void:
 				var q: Vector3 = rider._chain_pt(chain, j) - c
 				line += " %d:(a%+.3f u%+.3f r%.3f)" % [j, q.dot(ax), q.dot(top), (q - ax * q.dot(ax)).length()]
 			print("[posenum] chain", line)
+		get_tree().quit()
+		return
+	if Game.has_flag("brakeseq"):
+		# Brake press and release: report the per-frame movement of the right fingertip and wrist.
+		rider.speed = 30.0
+		for i in 60:
+			rider.update_pose(1.0 / 60.0)
+		var sd: Dictionary = rider._side[1.0]
+		var chain: Array = sd["fingers"][0]
+		var prev_tip := Vector3.ZERO
+		var prev_wr := Vector3.ZERO
+		var worst := 0.0
+		var worst_wr := 0.0
+		for f in 120:
+			var t := f / 60.0
+			rider.brake = clampf((t - 0.2) / 0.25, 0.0, 1.0) if t < 1.2 else clampf(1.0 - (t - 1.2) / 0.15, 0.0, 1.0)
+			rider.update_pose(1.0 / 60.0)
+			var last: int = chain[-1]
+			var tip: Vector3 = rider.skel.get_bone_global_pose(last) * (rider._tip[last] as Vector3) if rider._tip.has(last) else rider.skel.get_bone_global_pose(last).origin
+			var wr: Vector3 = rider._g[sd["hand"]].origin
+			var hb: Basis = rider.skel.get_bone_global_pose(sd["hand"]).basis.orthonormalized()
+			var el: Vector3 = rider.skel.get_bone_global_pose(sd["fore"]).origin
+			if f > 0 and tip.distance_to(prev_tip) > 0.015:
+				for fb in chain:
+					print("[brakeseq]     bone %s local rot now %s" % [rider.skel.get_bone_name(fb), rider.skel.get_bone_pose_rotation(fb)])
+				print("[brakeseq]   jump at t=%.2f: hand rotated %.1f deg, elbow moved %.3f m, knuckle moved %.3f" % [t, rad_to_deg(hb.get_rotation_quaternion().angle_to(_prev_hb.get_rotation_quaternion())), el.distance_to(_prev_el), rider._knuckle(sd).distance_to(_prev_kn)])
+			_prev_hb = hb
+			_prev_el = el
+			_prev_kn = rider._knuckle(sd)
+			if f > 0:
+				worst = maxf(worst, tip.distance_to(prev_tip))
+				worst_wr = maxf(worst_wr, wr.distance_to(prev_wr))
+				if f % 6 == 0 or tip.distance_to(prev_tip) > 0.015:
+					print("[brakeseq] t=%.2f brake=%.2f tip_step=%.4f wrist_step=%.4f" % [t, rider.brake, tip.distance_to(prev_tip), wr.distance_to(prev_wr)])
+			prev_tip = tip
+			prev_wr = wr
+		print("[brakeseq] max fingertip step per frame %.4f m, max wrist step %.4f m" % [worst, worst_wr])
+		get_tree().quit()
+		return
+	if Game.has_flag("clearance"):
+		# Measure body/arm/leg penetration into the bodywork for several riding states.
+		var r: Resource = load("res://assets/bikes/surface_%s.res" % bike.def["id"])
+		rider._top = r.get_meta("top")
+		rider._side_prof = r.get_meta("side")
+		var keep_grid: Array = rider._grid
+		rider._grid = r.get_meta("grid")
+		var states := {"cruise": [0.3, 0.0, 0.0, 30.0, 0.0], "fast": [1.0, 0.0, 0.0, 60.0, 0.0], "tuck": [1.0, 0.0, 0.0, 75.0, 0.0],
+			"lean_r": [0.6, 0.0, 0.6, 40.0, 0.6], "lean_l": [0.6, 0.0, -0.6, 40.0, -0.6], "knee": [0.5, 0.0, 0.9, 40.0, 1.0], "brake": [0.0, 1.0, 0.0, 30.0, 0.0]}
+		for st in states:
+			var sv: Array = states[st]
+			rider.throttle = sv[0]
+			rider.brake = sv[1]
+			rider.lean = sv[2]
+			rider.speed = sv[3]
+			rider.turn_ahead = sv[4]
+			rider._grid = keep_grid       # constraints as configured (--noclear disables)
+			for i in 90:
+				rider.update_pose(1.0 / 30.0)
+			rider._grid = r.get_meta("grid")
+			var spine: Array = (rider.prof["spine"] as Array).map(func(b): return rider._b[b])
+			var torso := 1.0
+			var th := [0.0, 0.13, 0.12]
+			for i in range(1, 3):
+				torso = minf(torso, rider._gap(rider._g[spine[i]].origin, th[i], 0.1))
+			var arms := 1.0
+			var legs := 1.0
+			for side: float in [1.0, -1.0]:
+				var sd: Dictionary = rider._side[side]
+				arms = minf(arms, rider._arm_clearance(sd["arm"], sd["fore"], sd["hand"]))
+				legs = minf(legs, rider._leg_clearance(sd["upleg"], sd["leg"]))
+			print("[clear] %s %-7s torso=%+.3f arms=%+.3f legs=%+.3f" % [bike.def["id"], st, torso, arms, legs])
 		get_tree().quit()
 		return
 	if Game.has_flag("crashpose"):

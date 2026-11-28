@@ -7,6 +7,7 @@ uniform float exposure = 1.0;
 uniform float sun_boost = 2.5;        // lifts clipped highlights above 1.0 so glow picks them up
 uniform vec3 ground_color : source_color = vec3(0.15, 0.15, 0.14);
 uniform float star_amount = 0.0;
+uniform float v_range = 1.0;          // the image holds polar angles 0..v_range*180 deg (upper part)
 
 float hash(vec3 p) {
 	p = fract(p * 0.3183099 + 0.1);
@@ -16,7 +17,7 @@ float hash(vec3 p) {
 
 vec3 sample_pano(vec3 d) {
 	float u = atan(d.x, -d.z) / 6.2831853 + 0.5 - rotation / 6.2831853;
-	float v = acos(clamp(d.y, -1.0, 1.0)) / 3.14159265;
+	float v = acos(clamp(d.y, -1.0, 1.0)) / 3.14159265 / v_range;
 	return texture(panorama, vec2(u, v)).rgb;
 }
 
