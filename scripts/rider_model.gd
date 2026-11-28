@@ -482,16 +482,16 @@ func update_pose(dt: float) -> void:
 	var hang_t := signf(lean) * smoothstep(0.05, 0.7, mag)
 	if absf(turn_ahead) > 0.4 and absf(hang_t) < 0.45 and signf(turn_ahead) != -signf(lean):
 		hang_t = signf(turn_ahead) * 0.45 * smoothstep(0.4, 0.8, absf(turn_ahead))
-	var sh := _spring(_hang, _hang_v, hang_t, 4.8, 0.55, dt)
+	var sh := _spring(_hang, _hang_v, hang_t, 4.0, 0.8, dt)
 	_hang = clampf(sh.x, -1.1, 1.1)
 	_hang_v = sh.y
 	# The upper body leads: it starts moving with the steering input, before the bike has rolled.
-	var su := _spring(_upper, _upper_v, clampf(lean / 0.5 + steer * 0.3, -1.0, 1.0), 7.5, 0.48, dt)
+	var su := _spring(_upper, _upper_v, clampf(lean / 0.5 + steer * 0.3, -1.0, 1.0), 5.5, 0.78, dt)
 	_upper = clampf(su.x, -1.2, 1.2)
 	_upper_v = su.y
 	# Crouch: the faster you go the further forward the rider leans into the wind (on top of the
 	# full tuck on fast straights).
-	var sc := _spring(_crouch, _crouch_v, smoothstep(6.0, 55.0, speed), 3.0, 0.8, dt)
+	var sc := _spring(_crouch, _crouch_v, smoothstep(6.0, 55.0, speed), 2.4, 0.9, dt)
 	_crouch = sc.x
 	_crouch_v = sc.y
 	# Tuck with hysteresis: settle into it on a fast straight with the throttle held, stay there
@@ -506,11 +506,11 @@ func update_pose(dt: float) -> void:
 	elif not _tucked:
 		_tuck_hold = maxf(_tuck_hold - dt, 0.0)
 	var tuck_t := clampf((speed - 28.0) / 20.0, 0.0, 1.0) if _tucked else 0.0
-	_tuck = lerpf(_tuck, tuck_t, 1.0 - exp(-(2.6 if tuck_t < _tuck else 1.4) * dt))
+	_tuck = lerpf(_tuck, tuck_t, 1.0 - exp(-(2.0 if tuck_t < _tuck else 1.1) * dt))
 	# Sitting up: only for real braking (not throttle blips).
 	_brake_hold = _brake_hold + dt if brake > 0.4 else 0.0
 	var situp_t := clampf((brake - 0.3) / 0.5, 0.0, 1.0) * clampf(speed / 15.0, 0.0, 1.0) if _brake_hold > 0.15 else 0.0
-	_situp = lerpf(_situp, situp_t, 1.0 - exp(-4.5 * dt))
+	_situp = lerpf(_situp, situp_t, 1.0 - exp(-3.4 * dt))
 	# Leg dangle: hard braking into a real bend with the bike still upright.
 	var leg_t := 0.0
 	if brake > 0.6 and _brake_hold > 0.25 and speed > 25.0 and absf(turn_ahead) > 0.5 and absf(lean) < 0.25:
@@ -523,7 +523,7 @@ func update_pose(dt: float) -> void:
 		_glance_cd = 5.0
 		_glance_dir = signf(steer)
 	_glance_t = maxf(_glance_t - dt, 0.0)
-	var sgl := _spring(_glance, _glance_v, _glance_dir if _glance_t > 0.0 else 0.0, 9.0, 0.7, dt)
+	var sgl := _spring(_glance, _glance_v, _glance_dir if _glance_t > 0.0 else 0.0, 7.0, 0.85, dt)
 	_glance = sgl.x
 	_glance_v = sgl.y
 	# Foot down at a standstill (lifted as soon as the bike rolls).
@@ -531,10 +531,10 @@ func update_pose(dt: float) -> void:
 	_foot = clampf(sf.x, 0.0, 1.0)
 	_foot_v = sf.y
 	# Head on its own spring: leads into the corner, settles smoothly.
-	var sl := _spring(_look, _look_v, clampf(turn_ahead * 1.0 + lean * 0.6, -1.0, 1.0), 5.0, 0.75, dt)
+	var sl := _spring(_look, _look_v, clampf(turn_ahead * 1.0 + lean * 0.6, -1.0, 1.0), 3.8, 0.88, dt)
 	_look = sl.x
 	_look_v = sl.y
-	var sg := _spring(_surge, _surge_v, clampf(accel, -12.0, 9.0), 6.0, 0.6, dt)
+	var sg := _spring(_surge, _surge_v, clampf(accel, -12.0, 9.0), 4.5, 0.82, dt)
 	_surge = sg.x
 	_surge_v = sg.y
 	_fk_all()
@@ -551,7 +551,7 @@ func update_pose(dt: float) -> void:
 	hip_target += Vector3(0, 0, 0.004 * maxf(-_surge, 0.0) - 0.002 * maxf(_surge, 0.0))
 	# Road texture through the seat: a small, irregular bob growing with speed.
 	var sp01 := clampf(speed / 50.0, 0.0, 1.0)
-	hip_target.y += (sin(_t * 9.3) * 0.6 + sin(_t * 15.7 + 1.1) * 0.4) * 0.004 * sp01
+	hip_target.y += (sin(_t * 5.1) * 0.6 + sin(_t * 8.3 + 1.1) * 0.4) * 0.002 * sp01
 	_move(hips, hip_target - _g[hips].origin)
 	var base_pitch := deg_to_rad(42.0 + 5.0 * _crouch + 8.0 * _tuck + 10.0 * wheelie01)
 	_rot(hips, Vector3.RIGHT, base_pitch, _g[hips].origin)
@@ -564,7 +564,7 @@ func update_pose(dt: float) -> void:
 
 	# --- torso pitch solved per bike: shoulders at a natural reach (elbows bent) from the grips ---
 	var want := _target_pitch_extra(hips)
-	_pitch_extra = want if dt >= 0.5 else lerpf(_pitch_extra, want, 1.0 - exp(-8.0 * dt))
+	_pitch_extra = want if dt >= 0.5 else lerpf(_pitch_extra, want, 1.0 - exp(-5.0 * dt))
 	_rot(hips, Vector3.RIGHT, _pitch_extra, _g[hips].origin)
 	# Pelvis tilts with the hang-off (square to the bike: no pivoting round the tank); the upper body
 	# leans in with every lean, so head and shoulders go to the inside even with the seat centred.

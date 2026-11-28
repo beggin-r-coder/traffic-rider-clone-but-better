@@ -292,12 +292,12 @@ func _steering(dt: float, k_road: float) -> void:
 	# Roll response, smooth and gradual: the lean command is eased first (no step changes reach the
 	# chassis), then a well-damped roll spring with limited roll acceleration and roll rate moves the
 	# bike. Slower at high speed, where the wheels' gyroscopic effect resists. No snap, no overshoot.
-	_lean_cmd = lerpf(_lean_cmd, lean_target, 1.0 - exp(-4.2 * dt))
+	_lean_cmd = lerpf(_lean_cmd, lean_target, 1.0 - exp(-3.7 * dt))
 	var w := lerpf(4.6, 3.4, clampf(v / 70.0, 0.0, 1.0)) * sqrt(handling_mult)
 	var rate_max := lerpf(1.2, 0.9, clampf(v / 70.0, 0.0, 1.0)) * handling_mult
 	var z := 0.95
 	var acc := w * w * (_lean_cmd - lean) - 2.0 * z * w * lean_rate
-	acc = clampf(acc, -5.5, 5.5)            # roll acceleration limit: leans start and finish softly
+	acc = clampf(acc, -5.0, 5.0)            # roll acceleration limit: leans start and finish softly
 	lean_rate = clampf(lean_rate + acc * dt, -rate_max, rate_max)
 	lean += lean_rate * dt
 	lean = clampf(lean, -MAX_LEAN, MAX_LEAN)
@@ -419,7 +419,7 @@ func update_visuals(dt: float) -> void:
 	# very limit from high speed does the rear go light and lift a little (pivot at the front).
 	var dive_t := deg_to_rad(2.0) * clampf(brake * 1.2, 0.0, 1.0) * clampf(v / 12.0, 0.0, 1.0)
 	dive_t -= deg_to_rad(0.6) * clampf(throttle, 0.0, 1.0) * clampf(accel / 6.0, 0.0, 1.0)  # fork extends on the gas
-	_dive = lerpf(_dive, dive_t, 1.0 - exp(-(9.0 if dive_t > _dive else 5.0) * dt))
+	_dive = lerpf(_dive, dive_t, 1.0 - exp(-(6.0 if dive_t > _dive else 3.5) * dt))
 	var st_t := 0.0
 	if brake > 0.97 and v > 40.0:
 		st_t = deg_to_rad(1.1) * clampf((v - 40.0) / 20.0, 0.0, 1.0)
@@ -434,8 +434,8 @@ func update_visuals(dt: float) -> void:
 	var front := Vector3(0, 0, -bike.wheelbase * 0.5)
 	# Chassis micro-motion from the road surface: small heave and pitch growing with speed.
 	var sp01 := clampf(v / 60.0, 0.0, 1.0)
-	var heave := (sin(_cam_t * 8.1) * 0.6 + sin(_cam_t * 13.3 + 0.8) * 0.4) * 0.004 * sp01
-	var bob := (sin(_cam_t * 6.7 + 2.0) * 0.6 + sin(_cam_t * 11.9) * 0.4) * deg_to_rad(0.25) * sp01
+	var heave := (sin(_cam_t * 4.3) * 0.6 + sin(_cam_t * 7.1 + 0.8) * 0.4) * 0.0025 * sp01
+	var bob := (sin(_cam_t * 3.7 + 2.0) * 0.6 + sin(_cam_t * 6.1) * 0.4) * deg_to_rad(0.15) * sp01
 	t.origin += t.basis.y * heave
 	t.basis = t.basis * Basis(Vector3.RIGHT, bob)
 	var t_cam := t
@@ -521,17 +521,17 @@ func _update_fp_camera(t: Transform3D, dt: float) -> void:
 	target_head += Vector3(0, Game.cam_height, -Game.cam_forward)
 	# Weight transfer: the head pitches down and forward under braking / engine braking, back
 	# under hard acceleration; a short nod back on each upshift.
-	_acc_s = lerpf(_acc_s, accel, 1.0 - exp(-5.0 * dt))
+	_acc_s = lerpf(_acc_s, accel, 1.0 - exp(-3.5 * dt))
 	_shift_kick = maxf(_shift_kick - dt * 6.0, 0.0)
 	_fov_kick = move_toward(_fov_kick, 0.0, dt * 9.0)
 	var surge := clampf(_acc_s, -11.0, 9.0)
 	target_head += Vector3(0, -0.0015 * maxf(-surge, 0.0), 0.004 * surge)
-	_head_offset = _head_offset.lerp(target_head, 1.0 - exp(-8.0 * dt))
+	_head_offset = _head_offset.lerp(target_head, 1.0 - exp(-5.5 * dt))
 	var cam_lean := lerpf(lean, vis_lean, 0.5)      # feel some of the chassis sway, not all of it
 	var origin := t * (Basis(Vector3.BACK, -cam_lean) * _head_offset)
 	# Head stays more upright than the bike (riders counter the lean with their neck), lagging it
 	# slightly so leaning in feels like your body is doing it.
-	_cam_roll = lerpf(_cam_roll, -lean * 0.42, 1.0 - exp(-7.0 * dt))
+	_cam_roll = lerpf(_cam_roll, -lean * 0.42, 1.0 - exp(-5.0 * dt))
 	var look_yaw := -curvature * clampf(v, 0.0, 60.0) * 0.12
 	if model:
 		look_yaw -= model.head_yaw() * 0.6         # eyes through the corner
@@ -627,11 +627,11 @@ func _update_vis_lean(dt: float) -> float:
 	var lean_acc := (lean_rate - _prev_lean_rate) / dt
 	_prev_lean_rate = lean_rate
 	# Excitation: roll acceleration (the chassis and suspension load up then rebound) and bumps.
-	var kick := -clampf(lean_acc, -6.0, 6.0) * 0.22
+	var kick := -clampf(lean_acc, -6.0, 6.0) * 0.15
 	# Gentle, slow float of the chassis on its suspension at speed (no random jolts).
 	kick += sin(_cam_t * 2.3) * sin(_cam_t * 0.9 + 0.5) * 0.25 * clampf(v / 50.0, 0.0, 1.0)
-	var w := 6.5
-	var z := 0.55
+	var w := 5.0
+	var z := 0.72
 	var a := w * w * (0.0 - _wob) - 2.0 * z * w * _wob_v + kick
 	_wob_v += a * dt
 	_wob += _wob_v * dt
@@ -666,14 +666,14 @@ func _update_chase_camera(t: Transform3D, dt: float) -> void:
 		_chase_init = true
 	# Heading follows with lag: in a lane change the bike moves across the frame a little and
 	# the camera catches up, instead of the camera swinging around the bike.
-	_chase_yaw_dir = _chase_yaw_dir.slerp(travel, 1.0 - exp(-4.0 * dt)).normalized()
+	_chase_yaw_dir = _chase_yaw_dir.slerp(travel, 1.0 - exp(-3.0 * dt)).normalized()
 	var fwd := (_chase_yaw_dir - up * _chase_yaw_dir.dot(up)).normalized()
 	_chase_dist = lerpf(_chase_dist, 2.55 + clampf(v / 80.0, 0.0, 1.0) * 0.45, 1.0 - exp(-2.0 * dt))
 	var pivot := road.point(s, d) + up * 0.7
 	var eye := pivot - fwd * _chase_dist + up * (0.55 + clampf(v / 80.0, 0.0, 1.0) * 0.05)
 	var target := pivot + fwd * 3.0 + up * 0.2
 	# A touch of roll with the lean (about 10%), smoothed.
-	_chase_roll = lerpf(_chase_roll, -lean * 0.1, 1.0 - exp(-3.0 * dt))
+	_chase_roll = lerpf(_chase_roll, -lean * 0.1, 1.0 - exp(-2.2 * dt))
 	var xf := Transform3D(Basis(), eye).looking_at(target, up)
 	xf.basis = xf.basis * Basis(Vector3.BACK, _chase_roll)
 	var sh := _shake_vec(_cam_shake * 0.05 + 0.0012 * clampf(v / 80.0, 0.0, 1.0))
