@@ -224,7 +224,7 @@ func _engine(dt: float) -> void:
 		gear_changed.emit(gear)
 		_cam_shake = maxf(_cam_shake, 0.25)
 		_shift_kick = 1.0
-		_wob_v += randf_range(-0.04, 0.04)
+		_wob_v += randf_range(-0.15, 0.15)
 	elif gear > 1 and rpm < (6200.0 if throttle > 0.5 else 4800.0) * REDLINE / 14000.0:
 		gear -= 1
 		shift_timer = 0.12
@@ -618,6 +618,7 @@ var _wob := 0.0
 var _wob_v := 0.0
 var _prev_lean_rate := 0.0
 var _bump_t := 0.0
+var wob_peak := 0.0
 
 func _update_vis_lean(dt: float) -> float:
 	if dt <= 0.0:
@@ -625,17 +626,18 @@ func _update_vis_lean(dt: float) -> float:
 	var lean_acc := (lean_rate - _prev_lean_rate) / dt
 	_prev_lean_rate = lean_rate
 	# Excitation: roll acceleration (the chassis and suspension load up then rebound) and bumps.
-	var kick := -lean_acc * 0.012
+	var kick := -clampf(lean_acc, -12.0, 12.0) * 0.5
 	_bump_t -= dt
 	if _bump_t <= 0.0 and v > 8.0:
 		_bump_t = randf_range(0.25, 0.9)
-		_wob_v += randf_range(-1.0, 1.0) * 0.05 * clampf(v / 50.0, 0.3, 1.0)
+		_wob_v += randf_range(-1.0, 1.0) * 0.12 * clampf(v / 50.0, 0.3, 1.0)
 	var w := 11.0
 	var z := 0.28
 	var a := w * w * (0.0 - _wob) - 2.0 * z * w * _wob_v + kick
 	_wob_v += a * dt
 	_wob += _wob_v * dt
-	_wob = clampf(_wob, -0.06, 0.06)
+	_wob = clampf(_wob, -0.05, 0.05)
+	wob_peak = maxf(wob_peak * 0.999, absf(_wob))
 	# Parked on the foot (fades out as the bike gets going).
 	var stand := deg_to_rad(-5.0) * clampf(1.0 - v / 2.5, 0.0, 1.0) if not is_crashed else 0.0
 	_stand = lerpf(_stand, stand, 1.0 - exp(-3.0 * dt))
