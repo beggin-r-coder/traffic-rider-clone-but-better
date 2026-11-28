@@ -362,7 +362,7 @@ func shoulder_mid() -> Vector3:
 ## little as the rider tucks in at speed.
 func fp_camera_position() -> Vector3:
 	var g := GRIP_IN.lerp(GRIP_OUT, 0.5)
-	return Vector3(0.0, g.y + 0.46 - 0.03 * _tuck, g.z + 0.74 + 0.02 * _tuck)
+	return Vector3(0.0, g.y + 0.46 - 0.015 * _tuck, g.z + 0.74 + 0.01 * _tuck)
 
 ## Eye position (bike-leaning-frame space).
 func eye_position() -> Vector3:

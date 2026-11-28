@@ -735,6 +735,10 @@ func _harness(dt: float) -> void:
 			_auto_stage, _sim_time, state, rider.s, rider.d, rider.kmh(), rider.gear, rider.rpm,
 			rad_to_deg(rider.lean), rad_to_deg(ml), 1.0 / maxf(mk, 1e-5), int(score), near_misses, traffic.cars.size(), road.chunk_count(), Engine.get_frames_per_second(), rider.knee_min_h, rad_to_deg(rider.wob_peak)])
 		rider.wob_peak = 0.0
+		if Game.has_flag("camlog"):
+			var cl: Vector3 = rider.bike.lean_node.global_transform.affine_inverse() * rider.camera.global_position
+			var fwd: Vector3 = rider.bike.lean_node.global_transform.basis.inverse() * -rider.camera.global_transform.basis.z
+			print("[camlog] y=%.3f z=%.3f yaw=%.1f tuck=%.2f" % [cl.y, cl.z, rad_to_deg(atan2(-fwd.x, -fwd.z)), rider.model._tuck])
 		rider.knee_min_h = 9.0
 	if _shot_path != "" and _sim_time >= _shot_at:
 		var p := _shot_path

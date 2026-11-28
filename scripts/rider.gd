@@ -512,11 +512,11 @@ func _update_fp_camera(t: Transform3D, dt: float) -> void:
 	target_head.z -= clampf((v - 40.0) / 40.0, 0.0, 1.0) * 0.04
 
 	if model:
-		# Helmet cam: the framed cockpit position plus the head's real movement from the animation
-		# (down behind the screen in the tuck, inside when hanging off, forward on the brakes).
+		# Cockpit view stays on the bike's framing (always above the tank, looking down the road). It
+		# only borrows a hint of the rider's movement (a couple of cm), never the head's full drop
+		# in the tuck or its turn into corners.
 		var hd := model.head_delta()
-		hd = Vector3(clampf(hd.x, -0.3, 0.3), clampf(hd.y, -0.25, 0.08), clampf(hd.z, -0.2, 0.12))
-		target_head = model.fp_camera_position() + hd * Vector3(0.6, 0.75, 0.9)
+		target_head = model.fp_camera_position() + Vector3(clampf(hd.x * 0.12, -0.035, 0.035), clampf(hd.y * 0.1, -0.02, 0.015), 0.0)
 	# Player POV adjustment (Settings / pause menu).
 	target_head += Vector3(0, Game.cam_height, -Game.cam_forward)
 	# Weight transfer: the head pitches down and forward under braking / engine braking, back
@@ -532,12 +532,9 @@ func _update_fp_camera(t: Transform3D, dt: float) -> void:
 	# Head stays more upright than the bike (riders counter the lean with their neck), lagging it
 	# slightly so leaning in feels like your body is doing it.
 	_cam_roll = lerpf(_cam_roll, -lean * 0.42, 1.0 - exp(-5.0 * dt))
-	var look_yaw := -curvature * clampf(v, 0.0, 60.0) * 0.12
-	if model:
-		look_yaw -= model.head_yaw() * 0.6         # eyes through the corner
+	# A slight look along the road's curve only (capped), so the road ahead stays in view.
+	var look_yaw := clampf(-curvature * clampf(v, 0.0, 60.0) * 0.12, -0.05, 0.05)
 	var look_pitch := deg_to_rad(Game.cam_pitch) + surge * 0.0055 + _shift_kick * 0.022
-	if model:
-		look_pitch += deg_to_rad(8.0) * model._tuck   # tucked: eyes up over the dash
 	var b := t.basis * Basis(Vector3.UP, look_yaw) * Basis(Vector3.BACK, _cam_roll) * Basis(Vector3.RIGHT, look_pitch)
 	# Vibration: road rumble growing with speed, a fine engine buzz growing with revs.
 	var r01 := clampf(rpm / REDLINE, 0.0, 1.0)

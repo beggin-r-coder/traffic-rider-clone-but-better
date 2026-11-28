@@ -214,8 +214,8 @@ The rider and bike behave like a racing game, not a static model:
 - **Braking**: the rider sits up out of the tuck with the arms braced; the body is pushed forward by
   the deceleration (back under acceleration). Braking hard into a bend, the inside leg comes off the
   peg and swings out and forward, and the body is set up for the corner before turn-in.
-- **Looking through the corner**: the head turns towards the corner (from the road curvature ahead)
-  and the helmet cam turns with it.
+- **Looking through the corner**: the rider's head turns towards the corner (from the road curvature
+  ahead); the cockpit view only looks slightly along the road's curve (capped at ~3°).
 - **Gear shifts**: the left toe flicks up under the lever on each upshift.
 - **Bike**: braking compresses the forks: the nose dives about the rear contact patch while the front
   wheel stays on the road (it rises into the fender); the fork extends again on the gas. Only at the

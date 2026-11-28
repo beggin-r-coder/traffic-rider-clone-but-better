@@ -192,11 +192,11 @@ func run(dir: String) -> void:
 		if not only.is_empty() and not "fp" in only:
 			continue
 		rider.set_first_person(true)
-		for variant in [[rider.fp_camera_position() + rider.head_delta() * Vector3(0.6, 0.75, 0.9), -11.0 + 8.0 * rider._tuck, "a"]]:
+		for variant in [[rider.fp_camera_position(), -11.0, "a"]]:
 			var eye: Vector3 = bike.lean_node.global_transform * variant[0]
 			cam.fov = 62.0
 			var roll := Basis(Vector3.BACK, bike.lean_node.rotation.z * -0.58)
-			cam.global_transform = Transform3D(bike.lean_node.global_transform.basis * Basis(Vector3.UP, -rider.head_yaw() * 0.6) * roll * Basis(Vector3.RIGHT, deg_to_rad(variant[1])), eye)
+			cam.global_transform = Transform3D(bike.lean_node.global_transform.basis * roll * Basis(Vector3.RIGHT, deg_to_rad(variant[1])), eye)
 			var pitch: float = variant[1]
 			await RenderingServer.frame_post_draw
 			await RenderingServer.frame_post_draw
