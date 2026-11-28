@@ -489,23 +489,60 @@ func toggle_pause() -> void:
 	var m := _modal("PAUSED")
 	pause_panel = m[0]
 	var v: VBoxContainer = m[2]
-	_button(v, "Resume", toggle_pause, true)
+	# Buttons in pairs to keep the panel short enough for a phone screen.
+	var top_row := HBoxContainer.new()
+	top_row.add_theme_constant_override("separation", 10)
+	v.add_child(top_row)
+	var rb := _button(top_row, "Resume", toggle_pause, true)
+	rb.custom_minimum_size = Vector2(220, 60)
 	if Game.steering == Game.Steering.TILT:
-		_button(v, "Re-centre tilt", func():
+		var rc := _button(top_row, "Re-centre tilt", func():
 			recenter_tilt()
 			toggle_pause())
-	v.add_child(_label("COCKPIT VIEW", 18, Color(1, 1, 1, 0.6)))
-	var hv := _button(v, "Helmet view: " + ("On" if Game.helmet_view else "Off"), func(): pass)
-	hv.pressed.connect(func():
-		Game.helmet_view = not Game.helmet_view
+		rc.custom_minimum_size = Vector2(220, 60)
+	# Camera: Cockpit / Chase (switches live), with that view's sliders underneath.
+	var cam_box := VBoxContainer.new()
+	cam_box.add_theme_constant_override("separation", 8)
+	v.add_child(cam_box)
+	_build_cam_controls(cam_box)
+	# Live preview while paused: keep the camera updating.
+	world.rider.update_visuals(0.0)
+	var bottom := HBoxContainer.new()
+	bottom.add_theme_constant_override("separation", 10)
+	v.add_child(bottom)
+	var r1 := _button(bottom, "Restart", func(): world.restart())
+	var r2 := _button(bottom, "Main Menu", func(): world.quit_to_menu())
+	r1.custom_minimum_size = Vector2(220, 60)
+	r2.custom_minimum_size = Vector2(220, 60)
+	_center(m[1])
+
+func _build_cam_controls(box: VBoxContainer) -> void:
+	for c in box.get_children():
+		c.queue_free()
+	var chase := Game.view == Game.View.CHASE
+	var cb := _button(box, "Camera: " + ("Chase" if chase else "Cockpit"), func(): pass)
+	cb.pressed.connect(func():
+		Game.view = Game.View.FIRST_PERSON if Game.view == Game.View.CHASE else Game.View.CHASE
 		Game.save()
-		hv.text = "Helmet view: " + ("On" if Game.helmet_view else "Off"))
+		world.rider.set_view(Game.view)
+		_preview_camera()
+		_build_cam_controls.call_deferred(box))
+	var rows: Array
+	if chase:
+		rows = [["Height", -0.3, 0.8, "chase_height"], ["Forward", -1.5, 1.0, "chase_forward"]]
+	else:
+		var hv := _button(box, "Helmet view: " + ("On" if Game.helmet_view else "Off"), func(): pass)
+		hv.pressed.connect(func():
+			Game.helmet_view = not Game.helmet_view
+			Game.save()
+			hv.text = "Helmet view: " + ("On" if Game.helmet_view else "Off"))
+		rows = [["Height", -0.12, 0.15, "cam_height"], ["Forward", -0.15, 0.15, "cam_forward"],
+				["Field of view", 45.0, 85.0, "cam_fov"], ["Look down", -22.0, -2.0, "cam_pitch"]]
 	var pg := GridContainer.new()
 	pg.columns = 2
 	pg.add_theme_constant_override("h_separation", 20)
-	v.add_child(pg)
-	for row in [["Height", -0.12, 0.15, "cam_height"], ["Forward", -0.15, 0.15, "cam_forward"],
-			["Field of view", 45.0, 85.0, "cam_fov"], ["Look down", -22.0, -2.0, "cam_pitch"]]:
+	box.add_child(pg)
+	for row in rows:
 		pg.add_child(_label(row[0], 22, Color(0.85, 0.88, 0.95)))
 		var sl := HSlider.new()
 		sl.min_value = row[1]
@@ -514,16 +551,17 @@ func toggle_pause() -> void:
 		sl.value = Game.get(row[3])
 		sl.custom_minimum_size = Vector2(240, 44)
 		var key: String = row[3]
-		var cb := func(x: float):
+		var on_change := func(x: float):
 			Game.set(key, x)
 			Game.save()
-		sl.value_changed.connect(cb)
+			_preview_camera()
+		sl.value_changed.connect(on_change)
 		pg.add_child(sl)
-	# Live preview while paused: keep the camera updating.
-	world.rider.update_visuals(0.0)
-	_button(v, "Restart", func(): world.restart())
-	_button(v, "Main Menu", func(): world.quit_to_menu())
-	_center(m[1])
+
+## While paused: let the camera settle on the new settings so the change is visible right away.
+func _preview_camera() -> void:
+	for i in 8:
+		world.rider.update_visuals(0.12)
 
 func show_game_over(score: int, distance: float, top: float, near: int, earned: int, is_best: bool) -> void:
 	if pause_panel:

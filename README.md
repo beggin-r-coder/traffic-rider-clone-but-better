@@ -178,7 +178,7 @@ Test flags: `--cash=N`, `--paint=N`, `--bike=r1|h2|zx6r`, `--menu --garage --sho
 | Steer / lean | Tilt the phone like a steering wheel (or on-screen arrows in *Settings → Steering: Touch*) | A / D or ← → |
 | Throttle | GAS pedal (bottom right) | W or ↑ |
 | Brake | BRAKE pedal (bottom left) | S or ↓ |
-| Camera | Pause menu | C |
+| Camera | Settings or pause menu: *Camera: Cockpit / Chase* (switches live), each with its own Height / Forward sliders | C |
 | Pause | II button | Esc / P |
 
 
@@ -305,6 +305,9 @@ Pass after `--` on the command line (read via `OS.get_cmdline_user_args()`):
 | `--photo` | close 3/4 camera riding alongside the bike (for screenshots) |
 | `--posetest=DIR` | (with `res://scenes/pose_test.tscn`) render rider pose review images (`--views=a,b --states=cruise,brake` to limit) |
 | `--helmet` | turn on the helmet view |
+| `--chase-height=M` `--chase-forward=M` | chase camera offsets (metres) |
+| `--pauseshot=PATH` | open the pause menu and screenshot it |
+| `--camlog` | log the camera position relative to the bike in the autotest status lines |
 | `--risky` | autopilot rides near the lane line so it scores near misses (tests the scoring) |
 | `--bike=r1\|h2\|zx6r` | ride / show that bike (index or id) |
 | `--rider=rpm` | use the older Ready Player Me rider instead of the biker |

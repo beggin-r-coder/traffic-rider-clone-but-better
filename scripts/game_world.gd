@@ -147,6 +147,13 @@ func _ready() -> void:
 				_shot_times.append(float(x))
 	if Game.has_flag("nocountdown") or autopilot:
 		countdown = 0.6 if autopilot else 0.0
+	if Game.has_flag("pauseshot"):
+		# Dev: open the pause menu after a moment and screenshot it (--pauseshot=PATH).
+		get_tree().create_timer(2.5, true, false, true).timeout.connect(func():
+			hud.toggle_pause()
+			await get_tree().create_timer(0.6, true, false, true).timeout
+			await Game.save_shot(String(Game.flag("pauseshot")))
+			get_tree().quit())
 	if autopilot:
 		print("[autotest] start mode=%s time=%s rain=%s seed=%d view=%d sky=%s" % [Game.MODE_NAMES[Game.mode], Game.TIME_NAMES[Game.time_of_day], str(Game.rain), Game.run_seed, Game.view, str(sky_info.get("id", -1))])
 

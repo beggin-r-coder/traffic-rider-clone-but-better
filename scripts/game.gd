@@ -19,6 +19,8 @@ var button_sensitivity: float = 1.0   # on-screen steering buttons: how hard/fas
 # Cockpit camera (POV) adjustments
 var cam_height: float = 0.0           # metres, + = higher
 var cam_forward: float = 0.0          # metres, + = closer to the bars
+var chase_height: float = 0.0         # chase cam: metres above the default, + = higher
+var chase_forward: float = 0.0        # chase cam: metres, + = closer to the bike
 var cam_fov: float = 60.0             # degrees
 var cam_pitch: float = -11.0          # degrees, negative = looking down
 var helmet_view: bool = false     # helmet visor frame over the cockpit view
@@ -71,7 +73,6 @@ func _ready() -> void:
 		time_of_day = maxi(0, ["day", "sunset", "night", "cloudy"].find(t))
 	if has_flag("rain"):
 		rain = str(flag("rain", "1")) not in ["0", "false"]
-	view = View.FIRST_PERSON   # chase cam disabled for now (dev flag --view=chase still works)
 	if has_flag("view"):
 		view = View.CHASE if flag("view", "fp") == "chase" else View.FIRST_PERSON
 	if has_flag("touch"):
@@ -83,6 +84,10 @@ func _ready() -> void:
 		bike = int(bf) if bf.is_valid_int() else maxi(0, ["r1", "h2", "zx6r"].find(bf))
 	if has_flag("paint"):
 		bike_color = int(flag("paint", "0"))
+	if has_flag("chase-height"):
+		chase_height = float(flag("chase-height", "0"))
+	if has_flag("chase-forward"):
+		chase_forward = float(flag("chase-forward", "0"))
 	if has_flag("helmet"):
 		helmet_view = true
 	if has_flag("quality"):
@@ -168,6 +173,8 @@ func save() -> void:
 	c.set_value("settings", "cam_fov", cam_fov)
 	c.set_value("settings", "cam_forward", cam_forward)
 	c.set_value("settings", "cam_height", cam_height)
+	c.set_value("settings", "chase_height", chase_height)
+	c.set_value("settings", "chase_forward", chase_forward)
 	c.set_value("settings", "button_sensitivity", button_sensitivity)
 	c.set_value("settings", "assist", assist)
 	c.set_value("settings", "helmet_view", helmet_view)
@@ -196,6 +203,8 @@ func load_save() -> void:
 	cam_fov = c.get_value("settings", "cam_fov", cam_fov)
 	cam_forward = c.get_value("settings", "cam_forward", cam_forward)
 	cam_height = c.get_value("settings", "cam_height", cam_height)
+	chase_height = c.get_value("settings", "chase_height", chase_height)
+	chase_forward = c.get_value("settings", "chase_forward", chase_forward)
 	button_sensitivity = c.get_value("settings", "button_sensitivity", button_sensitivity)
 	assist = c.get_value("settings", "assist", assist)
 	helmet_view = c.get_value("settings", "helmet_view", helmet_view)

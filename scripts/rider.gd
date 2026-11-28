@@ -665,9 +665,10 @@ func _update_chase_camera(t: Transform3D, dt: float) -> void:
 	# the camera catches up, instead of the camera swinging around the bike.
 	_chase_yaw_dir = _chase_yaw_dir.slerp(travel, 1.0 - exp(-3.0 * dt)).normalized()
 	var fwd := (_chase_yaw_dir - up * _chase_yaw_dir.dot(up)).normalized()
-	_chase_dist = lerpf(_chase_dist, 2.55 + clampf(v / 80.0, 0.0, 1.0) * 0.45, 1.0 - exp(-2.0 * dt))
+	var dist_t := maxf(1.4, 2.55 + clampf(v / 80.0, 0.0, 1.0) * 0.45 - Game.chase_forward)
+	_chase_dist = lerpf(_chase_dist, dist_t, 1.0 - exp(-2.0 * dt))
 	var pivot := road.point(s, d) + up * 0.7
-	var eye := pivot - fwd * _chase_dist + up * (0.55 + clampf(v / 80.0, 0.0, 1.0) * 0.05)
+	var eye := pivot - fwd * _chase_dist + up * maxf(0.05, 0.55 + clampf(v / 80.0, 0.0, 1.0) * 0.05 + Game.chase_height)
 	var target := pivot + fwd * 3.0 + up * 0.2
 	# A touch of roll with the lean (about 10%), smoothed.
 	_chase_roll = lerpf(_chase_roll, -lean * 0.1, 1.0 - exp(-2.2 * dt))
