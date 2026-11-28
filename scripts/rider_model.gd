@@ -95,7 +95,14 @@ var _situp := 0.0          # braking: out of the tuck, arms braced
 var _leg_out := 0.0        # signed: inside leg off the peg while braking into a bend (+ right)
 var _look := 0.0           # head yaw towards the corner exit (-1..1)
 var _surge := 0.0          # smoothed accel for body sway
-var _lean_slow := 0.0      # sustained lean (rad), picks the body-position level
+var _lean_slow := 0.0      # sustained lean (rad)
+var _hang_v := 0.0
+var _upper_v := 0.0
+var _crouch := 0.0         # forward lean into the wind, grows with speed
+var _crouch_v := 0.0
+var _t := 0.0
+var _look_v := 0.0
+var _surge_v := 0.0
 var _upper := 0.0          # upper-body lean-in (-1..1), follows the lean quickly
 var _tucked := false
 var _tuck_hold := 0.0
@@ -456,25 +463,35 @@ func update_pose(dt: float) -> void:
 	_thr_s = lerpf(_thr_s, throttle, k)
 	_brk_cover = move_toward(_brk_cover, 1.0 if brake > 0.04 else 0.0, dt * 9.0)
 	_brk_pull = lerpf(_brk_pull, brake, k)
-	# Body position comes in levels, chosen from the *sustained* lean (quick direction changes in
-	# traffic don't make the rider climb around the bike), and set up just before a real bend:
-	#   basic (< ~15 deg): seat centred, only the upper body leans in
-	#   intermediate: onto the inside cheek
-	#   full (> ~35 deg): off the seat, inside knee out towards the asphalt
+	# Body motion is driven by damped springs (slightly under-damped), so it has weight: it lags a
+	# quick input, catches up and settles with a little overshoot instead of snapping to a pose.
+	_t += dt
 	_lean_slow = lerpf(_lean_slow, lean, 1.0 - exp(-1.6 * dt))
-	var mag := absf(_lean_slow)
-	var hang_t := signf(_lean_slow) * (smoothstep(0.22, 0.42, mag) * 0.5 + smoothstep(0.45, 0.75, mag) * 0.5)
-	if absf(turn_ahead) > 0.4 and absf(hang_t) < 0.5 and signf(turn_ahead) != -signf(lean):
-		hang_t = signf(turn_ahead) * 0.5 * smoothstep(0.4, 0.8, absf(turn_ahead))
-	_hang = lerpf(_hang, hang_t, 1.0 - exp(-2.6 * dt))
-	_upper = lerpf(_upper, clampf(lean / 0.6, -1.0, 1.0), 1.0 - exp(-5.0 * dt))
+	# Lean-in follows the steering continuously: from a few degrees the body tilts to that side and
+	# the inside knee starts reaching out; past ~35 deg it's a full hang-off. A real bend ahead gets
+	# the body moving early (set up before turn-in).
+	var mag := absf(lean)
+	var hang_t := signf(lean) * smoothstep(0.05, 0.7, mag)
+	if absf(turn_ahead) > 0.4 and absf(hang_t) < 0.45 and signf(turn_ahead) != -signf(lean):
+		hang_t = signf(turn_ahead) * 0.45 * smoothstep(0.4, 0.8, absf(turn_ahead))
+	var sh := _spring(_hang, _hang_v, hang_t, 6.0, 0.62, dt)
+	_hang = clampf(sh.x, -1.1, 1.1)
+	_hang_v = sh.y
+	var su := _spring(_upper, _upper_v, clampf(lean / 0.5, -1.0, 1.0), 8.5, 0.55, dt)
+	_upper = clampf(su.x, -1.2, 1.2)
+	_upper_v = su.y
+	# Crouch: the faster you go the further forward the rider leans into the wind (on top of the
+	# full tuck on fast straights).
+	var sc := _spring(_crouch, _crouch_v, smoothstep(6.0, 55.0, speed), 3.0, 0.8, dt)
+	_crouch = sc.x
+	_crouch_v = sc.y
 	# Tuck with hysteresis: settle into it on a fast straight with the throttle held, stay there
 	# through brief throttle lifts, come up for real braking or real lean.
-	if not _tucked and speed > 36.0 and absf(lean) < 0.2 and throttle > 0.5 and brake < 0.1:
+	if not _tucked and speed > 34.0 and absf(lean) < 0.28 and throttle > 0.5 and brake < 0.1:
 		_tuck_hold += dt
-		if _tuck_hold > 0.8:
+		if _tuck_hold > 0.45:
 			_tucked = true
-	elif _tucked and (brake > 0.35 or absf(lean) > 0.38 or speed < 28.0):
+	elif _tucked and (brake > 0.35 or absf(lean) > 0.45 or speed < 28.0):
 		_tucked = false
 		_tuck_hold = 0.0
 	elif not _tucked:
@@ -490,8 +507,13 @@ func update_pose(dt: float) -> void:
 	if brake > 0.6 and _brake_hold > 0.25 and speed > 25.0 and absf(turn_ahead) > 0.5 and absf(lean) < 0.25:
 		leg_t = signf(turn_ahead)
 	_leg_out = move_toward(_leg_out, leg_t, dt * (2.2 if leg_t != 0.0 else 1.8))
-	_look = lerpf(_look, clampf(turn_ahead * 1.0 + _lean_slow * 0.5, -1.0, 1.0), 1.0 - exp(-2.5 * dt))
-	_surge = lerpf(_surge, clampf(accel, -12.0, 9.0), 1.0 - exp(-6.0 * dt))
+	# Head on its own spring: leads into the corner, settles smoothly.
+	var sl := _spring(_look, _look_v, clampf(turn_ahead * 1.0 + lean * 0.6, -1.0, 1.0), 5.0, 0.75, dt)
+	_look = sl.x
+	_look_v = sl.y
+	var sg := _spring(_surge, _surge_v, clampf(accel, -12.0, 9.0), 6.0, 0.6, dt)
+	_surge = sg.x
+	_surge_v = sg.y
 	_fk_all()
 	var up := Vector3.UP
 	var fwd := Vector3(0, 0, 1)          # skeleton space forward
@@ -504,15 +526,18 @@ func update_pose(dt: float) -> void:
 	var hip_target := _sk(SEAT) + up * float(prof["seat_lift"]) + Vector3(-_hang * 0.15, -absf(_hang) * 0.025, 0)
 	hip_target += Vector3(0, -0.01 * _tuck, -0.05 * _tuck)
 	hip_target += Vector3(0, 0, 0.004 * maxf(-_surge, 0.0) - 0.002 * maxf(_surge, 0.0))
+	# Road texture through the seat: a small, irregular bob growing with speed.
+	var sp01 := clampf(speed / 50.0, 0.0, 1.0)
+	hip_target.y += (sin(_t * 9.3) * 0.6 + sin(_t * 15.7 + 1.1) * 0.4) * 0.004 * sp01
 	_move(hips, hip_target - _g[hips].origin)
-	var base_pitch := deg_to_rad(42.0 + 8.0 * _tuck)
+	var base_pitch := deg_to_rad(42.0 + 5.0 * _crouch + 8.0 * _tuck)
 	_rot(hips, Vector3.RIGHT, base_pitch, _g[hips].origin)
 
 	# --- spine curve: more tuck at speed ---
 	var curve := [[5.0, 3.0], [7.0, 3.0], [6.0, 3.0]]
 	for i in 3:
 		var bi: int = spine[i]
-		_rot(bi, Vector3.RIGHT, deg_to_rad(curve[i][0] + curve[i][1] * _tuck), _g[bi].origin)
+		_rot(bi, Vector3.RIGHT, deg_to_rad(curve[i][0] + 2.0 * _crouch + curve[i][1] * _tuck), _g[bi].origin)
 
 	# --- torso pitch solved per bike: shoulders at a natural reach (elbows bent) from the grips ---
 	var want := _target_pitch_extra(hips)
@@ -520,12 +545,12 @@ func update_pose(dt: float) -> void:
 	_rot(hips, Vector3.RIGHT, _pitch_extra, _g[hips].origin)
 	# Pelvis tilts with the hang-off (square to the bike: no pivoting round the tank); the upper body
 	# leans in with every lean, so head and shoulders go to the inside even with the seat centred.
-	_rot(hips, fwd, deg_to_rad(_hang * 10.0), _g[hips].origin)
-	_rot(spine[1], fwd, deg_to_rad(_upper * 7.0 + _hang * 7.0), _g[spine[1]].origin)
-	_rot(spine[2], fwd, deg_to_rad(_upper * 5.0 + _hang * 4.0), _g[spine[2]].origin)
+	_rot(hips, fwd, deg_to_rad(_hang * 12.0), _g[hips].origin)
+	_rot(spine[1], fwd, deg_to_rad(_upper * 9.0 + _hang * 8.0), _g[spine[1]].origin)
+	_rot(spine[2], fwd, deg_to_rad(_upper * 6.0 + _hang * 5.0), _g[spine[2]].origin)
 
 	# --- head up, eyes level, looking a touch into the turn ---
-	var torso_pitch := 42.0 + 8.0 * _tuck + 18.0 + 9.0 * _tuck + rad_to_deg(_pitch_extra)
+	var torso_pitch := 42.0 + 5.0 * _crouch + 8.0 * _tuck + 18.0 + 6.0 * _crouch + 9.0 * _tuck + rad_to_deg(_pitch_extra)
 	var neck := _bi(prof["neck"])
 	var head := _bi(prof["head"])
 	_rot(neck, Vector3.RIGHT, deg_to_rad(-torso_pitch * 0.55), _g[neck].origin)
@@ -546,6 +571,16 @@ func update_pose(dt: float) -> void:
 
 	_apply()
 
+## One step of a damped spring towards `target`: returns (position, velocity).
+static func _spring(x: float, v: float, target: float, w: float, zeta: float, dt: float) -> Vector2:
+	var steps := maxi(1, ceili(dt / 0.02))
+	var h := dt / steps
+	for i in steps:
+		var a := w * w * (target - x) - 2.0 * zeta * w * v
+		v += a * h
+		x += v * h
+	return Vector2(x, v)
+
 ## Extra forward pitch of the torso (about the hips) that puts the shoulders at ~86% of the full
 ## arm reach from the grips: bikes with lower / further bars get a deeper crouch.
 func _target_pitch_extra(hips: int) -> float:
@@ -553,7 +588,7 @@ func _target_pitch_extra(hips: int) -> float:
 	var l_arm := (_g[d["fore"]].origin - _g[d["arm"]].origin).length() + (_g[d["hand"]].origin - _g[d["fore"]].origin).length()
 	var grip := _sk(GRIP_IN.lerp(GRIP_OUT, 0.48))
 	# Tucked: shoulders down near the bars (elbows bent in); braking: arms near straight, braced.
-	var want := l_arm * (0.86 - 0.17 * _tuck + 0.07 * _situp) + 0.035   # wrist a few cm behind the grip centre
+	var want := l_arm * (0.86 - 0.07 * _crouch - 0.13 * _tuck + 0.07 * _situp) + 0.035   # wrist a few cm behind the grip centre
 	var hp := _g[hips].origin
 	var sh := _g[d["arm"]].origin
 	# Shoulder moves on a circle about the hip joint (pitch axis = X). Search the pitch numerically.
@@ -609,7 +644,11 @@ func _pose_arm(side: float) -> void:
 		_rot(shoulder, ax, arm_dir.angle_to(to_grip) * 0.22, sh_o)
 	# Elbows bent outwards and down.
 	var out := Vector3(-side, 0, 0)               # rider's right side = -X in skeleton space
-	var pole := (out * 0.55 + Vector3.DOWN * 0.75 + Vector3(0, 0, -0.35)).normalized()
+	# Elbows: low and out; in a lean the inside elbow drops and opens, the outside arm reaches over
+	# the tank (its elbow tucks in).
+	var hg_a := clampf(absf(_hang), 0.0, 1.0)
+	var in_arm := 1.0 if signf(_hang) == side else -1.0
+	var pole := (out * (0.55 + 0.35 * in_arm * hg_a) + Vector3.DOWN * (0.75 + 0.2 * maxf(in_arm, 0.0) * hg_a) + Vector3(0, 0, -0.35)).normalized()
 	_two_bone(arm, fore, hand, wrist_target, pole)
 	# Straighten the wrist: real riders keep the hand roughly in line with the forearm. Blend the
 	# hand direction towards the forearm's line (while still reaching over the grip) and re-solve.
@@ -734,7 +773,12 @@ func _pose_leg(side: float) -> void:
 	var ball := peg + out * 0.02 + Vector3.UP * 0.035
 	var ankle := ball - want_f * ball_len + Vector3.UP * 0.02
 	# Inside knee opens out towards the asphalt when hanging off.
-	var knee_out := -0.08 + inside * (absf(_hang) * 0.45 + smoothstep(0.5, 1.0, absf(_hang)) * 1.15)
+	var hg := clampf(absf(_hang), 0.0, 1.0)
+	var knee_out := -0.08 + inside * (hg * 1.1 + smoothstep(0.5, 1.0, hg) * 0.9) - (1.0 - inside) * hg * 0.35
+	# Inside foot pivots out on the peg as the knee opens.
+	if inside > 0.0:
+		want_f = (want_f + out * 0.35 * hg).normalized()
+		ankle += out * 0.03 * hg
 	var pole := (Vector3(0, 0, 1) * 0.95 + out * knee_out + Vector3.UP * 0.25 - Vector3.UP * inside * absf(_hang) * 0.4).normalized()
 	# Braking into a bend: inside foot off the peg, leg swung out and forward, toe pointing down.
 	var dangle := maxf(_leg_out * side, 0.0)

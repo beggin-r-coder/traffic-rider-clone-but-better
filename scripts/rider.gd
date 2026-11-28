@@ -429,6 +429,12 @@ func update_visuals(dt: float) -> void:
 	rear_slide = lerpf(rear_slide, sl_t, 1.0 - exp(-2.5 * dt))
 	var rear := Vector3(0, 0, bike.wheelbase * 0.5)
 	var front := Vector3(0, 0, -bike.wheelbase * 0.5)
+	# Chassis micro-motion from the road surface: small heave and pitch growing with speed.
+	var sp01 := clampf(v / 60.0, 0.0, 1.0)
+	var heave := (sin(_cam_t * 8.1) * 0.6 + sin(_cam_t * 13.3 + 0.8) * 0.4) * 0.004 * sp01
+	var bob := (sin(_cam_t * 6.7 + 2.0) * 0.6 + sin(_cam_t * 11.9) * 0.4) * deg_to_rad(0.25) * sp01
+	t.origin += t.basis.y * heave
+	t.basis = t.basis * Basis(Vector3.RIGHT, bob)
 	var t_cam := t
 	if absf(_dive) > 0.0002:
 		var db := Basis(Vector3.RIGHT, -_dive)

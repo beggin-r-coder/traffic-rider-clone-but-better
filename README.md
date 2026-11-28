@@ -190,10 +190,15 @@ The rider and bike behave like a racing game, not a static model:
 - **Tuck**: on fast straights (after holding the throttle for a moment) the rider slides back and
   drops flat onto the tank, head behind the screen, and stays tucked through brief throttle lifts. In the cockpit view the camera goes down with the head, and you look
   over the dash through the screen.
-- **Body position in levels**, picked from the *sustained* lean (quick direction changes in traffic
-  don't make the rider climb around the bike) and set up just before a real bend, as riders do:
-  basic (seat centred, only the upper body leans in), intermediate (onto the inside cheek) and full
-  hang-off past ~35° (off the seat, square to the bike, head and shoulders inside, inside knee out).
+- **Fluid body**: the rider's body is driven by damped springs (slightly under-damped), so it has
+  weight: it lags a quick input, catches up and settles with a little overshoot. The faster you go,
+  the further forward the rider leans into the wind. As soon as you lean, the body tilts to that
+  side and the inside knee starts reaching out (the foot pivots out on the peg); it builds to a full
+  hang-off past ~35° (off the seat, square to the bike, head and shoulders inside, knee out), with the
+  inside elbow dropping, the outside arm reaching over the tank and the outside knee gripping it. A
+  real bend ahead gets the body moving before turn-in. The head turns into corners on its own spring,
+  the body sways fore/aft with acceleration and braking, and the seat passes a little road texture
+  through. The bike's chassis has a small speed-dependent heave and pitch too.
   Past ~45° the knee slider touches down: sparks, a quiet scrape, and the lean readout turns orange.
 - **Realistic lean**: lane changes and swerves use about 20-25° of lean (the lateral acceleration a
   rider uses on the road); bends still lean as far as they need.
