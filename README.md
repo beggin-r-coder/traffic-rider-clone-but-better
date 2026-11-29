@@ -425,3 +425,9 @@ tool on any other recording (e.g. a licensed Yamaha R1 recording) to swap the ba
 - Skies: 22 "pure sky" HDRIs from [Poly Haven](https://polyhaven.com/hdris), CC0
   (`assets/skies/polyhaven/`, list in `LICENSE.txt`), converted with `tools/sky_convert.py`.
 - Everything else (lane markings, scenery, cars, audio, UI) is procedural.
+
+
+## Fonts
+
+Menus use Inter (SIL Open Font License 1.1), see `assets/fonts/LICENSE-Inter.txt`.
+The menu key art (`assets/ui/menu_bg.jpg`) is an in-game render graded with `tools/make_menu_bg.py`.

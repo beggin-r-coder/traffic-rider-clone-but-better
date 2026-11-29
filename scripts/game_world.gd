@@ -125,6 +125,8 @@ func _ready() -> void:
 	hud.name = "HUD"
 	add_child(hud)
 	hud.setup(self)
+	if Game.has_flag("nohud"):
+		hud.visible = false
 	if Game.rain:
 		_setup_rain()
 	if Game.mode == Game.Mode.TIME_TRIAL:
@@ -152,6 +154,7 @@ func _ready() -> void:
 		get_tree().create_timer(2.5, true, false, true).timeout.connect(func():
 			hud.toggle_pause()
 			await get_tree().create_timer(0.6, true, false, true).timeout
+			print("[pauseshot] vp=%s root=%s panel=%s" % [get_viewport().get_visible_rect().size, hud.root.size, hud.pause_panel.size if hud.pause_panel else Vector2.ZERO])
 			await Game.save_shot(String(Game.flag("pauseshot")))
 			get_tree().quit())
 	if autopilot:

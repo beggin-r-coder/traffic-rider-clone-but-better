@@ -1,17 +1,13 @@
 extends Node3D
 ## Main menu: bike showroom on a turntable plus mode / time-of-day / settings UI.
 
-const ACCENT := Color(1.0, 0.7, 0.12)
 
 var bike: BikeVisual
 var cam: Camera3D
 var turntable: Node3D
 var ui: Control
-var main_panel: Control
 var settings_panel: Control
 var _t := 0.0
-var _mode_btns: Array[Button] = []
-var _time_btns: Array[Button] = []
 var best_lbl: Label
 var cash_lbl: Label
 var garage_panel: Control
@@ -133,6 +129,17 @@ func _build_scene() -> void:
 	add_child(cam)
 	# Frame the bike in the right half of the screen (the menu sits on the left).
 	cam.look_at_from_position(Vector3(0.9, 1.25, 5.0), Vector3(-1.05, 0.58, 0.0))
+	# Narrower than 16:9 (tablets): keep the horizontal framing so the bike stays clear of the panel.
+	var fit_cam := func():
+		var vs := get_viewport().get_visible_rect().size
+		cam.keep_aspect = Camera3D.KEEP_WIDTH if vs.x / maxf(vs.y, 1.0) < 1.77 else Camera3D.KEEP_HEIGHT
+		cam.fov = 38.0 if cam.keep_aspect == Camera3D.KEEP_HEIGHT else 62.0
+	get_viewport().size_changed.connect(fit_cam)
+	fit_cam.call()
+
+func _exit_tree() -> void:
+	# The menu switches 3D rendering off behind the key art; the viewport outlives this scene.
+	get_viewport().disable_3d = false
 
 func _process(delta: float) -> void:
 	_t += delta
@@ -140,231 +147,584 @@ func _process(delta: float) -> void:
 	bike.roll(delta * 0.0)
 
 # ------------------------------------------------------------------ UI
+# Everything is laid out with anchors and containers inside a safe-area margin, so it fits any
+# phone / tablet aspect ratio (nothing is placed at fixed pixel positions).
+
+const RED := Color(0.9, 0.13, 0.16)
+const PANEL := Color(0.06, 0.065, 0.085, 0.86)
+const F_LOGO := preload("res://assets/fonts/InterDisplay-BlackItalic.otf")
+const F_BTN := preload("res://assets/fonts/Inter-ExtraBoldItalic.otf")
+const F_SUB := preload("res://assets/fonts/Inter-SemiBoldItalic.otf")
+const F_UI := preload("res://assets/fonts/Inter-SemiBold.otf")
+const F_BODY := preload("res://assets/fonts/Inter-Medium.otf")
+
+var home: Control
+var bg: TextureRect
+var _shade: Control
+var _mode_btn: Button
+var _time_btn: Button
+var _weather_btn: Button
+var _tab_pages: Array[Control] = []
+var _tab_btns: Array[Button] = []
 
 func _build_ui() -> void:
 	var layer := CanvasLayer.new()
 	add_child(layer)
 	ui = Control.new()
 	ui.set_anchors_preset(Control.PRESET_FULL_RECT)
+	var th := Theme.new()
+	th.default_font = F_UI
+	th.default_font_size = 22
+	ui.theme = th
 	layer.add_child(ui)
-	# Left gradient for readability.
-	var grad := TextureRect.new()
-	var g := Gradient.new()
-	g.set_color(0, Color(0, 0, 0, 0.75))
-	g.set_color(1, Color(0, 0, 0, 0))
-	var gt := GradientTexture2D.new()
-	gt.gradient = g
-	gt.fill_from = Vector2(0, 0)
-	gt.fill_to = Vector2(1, 0)
-	grad.texture = gt
-	grad.set_anchors_preset(Control.PRESET_LEFT_WIDE)
-	grad.size = Vector2(760, 720)
-	grad.stretch_mode = TextureRect.STRETCH_SCALE
-	grad.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	grad.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	ui.add_child(grad)
+	# Key art background (the home page); the 3D showroom shows through in the garage.
+	bg = TextureRect.new()
+	bg.texture = load("res://assets/ui/menu_bg.jpg") if ResourceLoader.exists("res://assets/ui/menu_bg.jpg") else null
+	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	bg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ui.add_child(bg)
+	_shade = Control.new()
+	_shade.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ui.add_child(_shade)
+	_shade.add_child(_gradient(Vector2(0, 0), Vector2(1, 0), Color(0, 0, 0, 0.78), Color(0, 0, 0, 0.0), Control.PRESET_LEFT_WIDE, 0.55))
+	_shade.add_child(_gradient(Vector2(1, 0), Vector2(0, 0), Color(0, 0, 0, 0.6), Color(0, 0, 0, 0.0), Control.PRESET_RIGHT_WIDE, 0.45))
+	_shade.add_child(_gradient(Vector2(0, 1), Vector2(0, 0), Color(0, 0, 0, 0.75), Color(0, 0, 0, 0.0), Control.PRESET_BOTTOM_WIDE, 0.3))
+	_shade.add_child(_gradient(Vector2(0, 0), Vector2(0, 1), Color(0, 0, 0, 0.55), Color(0, 0, 0, 0.0), Control.PRESET_TOP_WIDE, 0.22))
 
-	main_panel = VBoxContainer.new()
-	main_panel.position = Vector2(64, 50)
-	main_panel.size = Vector2(560, 620)
-	main_panel.add_theme_constant_override("separation", 14)
-	ui.add_child(main_panel)
-	var title := _label("THROTTLE RUSH", 68, Color.WHITE)
-	title.add_theme_constant_override("outline_size", 0)
-	main_panel.add_child(title)
-	var sub := _label("HIGHWAY  •  TRAFFIC  •  300 KM/H", 20, ACCENT)
-	main_panel.add_child(sub)
-	main_panel.add_child(_spacer(14))
-	main_panel.add_child(_label("MODE", 18, Color(1, 1, 1, 0.6)))
-	var modes := HBoxContainer.new()
-	modes.add_theme_constant_override("separation", 10)
-	main_panel.add_child(modes)
-	for i in Game.MODE_NAMES.size():
-		var b := _seg_button(Game.MODE_NAMES[i])
-		var sel := func(): _select_mode(i)
-		b.pressed.connect(sel)
-		modes.add_child(b)
-		_mode_btns.append(b)
-	main_panel.add_child(_label("TIME OF DAY", 18, Color(1, 1, 1, 0.6)))
-	var times := HBoxContainer.new()
-	times.add_theme_constant_override("separation", 10)
-	main_panel.add_child(times)
-	for i in Game.TIME_NAMES.size():
-		var b := _seg_button(Game.TIME_NAMES[i])
-		b.custom_minimum_size = Vector2(127, 56)
-		var sel2 := func(): _select_time(i)
-		b.pressed.connect(sel2)
-		times.add_child(b)
-		_time_btns.append(b)
-	var rain_btn := _seg_button("")
-	rain_btn.custom_minimum_size = Vector2(546, 50)
-	var upd_rain := func():
-		rain_btn.text = "Weather: RAIN" if Game.rain else "Weather: Clear"
-		_style_seg(rain_btn, Game.rain)
-	upd_rain.call()
-	var tog_rain := func():
+	var safe := _safe_margin()
+	ui.add_child(safe)
+	home = Control.new()
+	home.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	safe.add_child(home)
+
+	# --- top left: logo ---
+	var logo := VBoxContainer.new()
+	logo.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	logo.add_theme_constant_override("separation", -14)
+	home.add_child(logo)
+	var l1 := _text("THROTTLE", F_LOGO, 64, Color.WHITE)
+	var l2 := _text("RUSH", F_LOGO, 64, RED)
+	logo.add_child(l1)
+	logo.add_child(l2)
+	var tag := _text("HIGHWAY   ×   TRAFFIC   ×   300 KM/H", F_SUB, 15, Color(1, 1, 1, 0.75))
+	tag.add_theme_constant_override("outline_size", 0)
+	var tagbox := MarginContainer.new()
+	tagbox.add_theme_constant_override("margin_top", 18)
+	tagbox.add_theme_constant_override("margin_left", 6)
+	tagbox.add_child(tag)
+	logo.add_child(tagbox)
+
+	# --- top right: cash + settings ---
+	var top := HBoxContainer.new()
+	top.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	top.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	top.add_theme_constant_override("separation", 14)
+	top.alignment = BoxContainer.ALIGNMENT_END
+	home.add_child(top)
+	var pill := PanelContainer.new()
+	pill.add_theme_stylebox_override("panel", _box(Color(0, 0, 0, 0.45), 26, Color(1, 1, 1, 0.12), 1, 18, 8))
+	var ph := HBoxContainer.new()
+	ph.add_theme_constant_override("separation", 10)
+	pill.add_child(ph)
+	var coin := MenuIcon.new()
+	coin.kind = "coin"
+	coin.custom_minimum_size = Vector2(28, 28)
+	ph.add_child(coin)
+	cash_lbl = _text("", F_BTN, 24, Color.WHITE)
+	ph.add_child(cash_lbl)
+	top.add_child(pill)
+	var gear := _icon_button("gear", 52)
+	gear.pressed.connect(func(): _show_settings(true))
+	top.add_child(gear)
+
+	# --- right: menu column ---
+	var col := VBoxContainer.new()
+	col.anchor_left = 1.0
+	col.anchor_right = 1.0
+	col.anchor_top = 0.5
+	col.anchor_bottom = 0.5
+	col.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	col.grow_vertical = Control.GROW_DIRECTION_BOTH
+	col.add_theme_constant_override("separation", 12)
+	home.add_child(col)
+	var ride := _menu_button("RIDE", "play", true)
+	ride.pressed.connect(_start)
+	col.add_child(ride)
+	col.add_child(_spacer(4))
+	var gar := _menu_button("GARAGE", "bike", false)
+	gar.pressed.connect(func(): _show_garage(true))
+	col.add_child(gar)
+	_mode_btn = _menu_button("", "road", false)
+	_mode_btn.pressed.connect(func(): _select_mode((Game.mode + 1) % Game.MODE_NAMES.size()))
+	col.add_child(_mode_btn)
+	_time_btn = _menu_button("", "sun", false)
+	_time_btn.pressed.connect(func(): _select_time((Game.time_of_day + 1) % Game.TIME_NAMES.size()))
+	col.add_child(_time_btn)
+	_weather_btn = _menu_button("", "cloud", false)
+	_weather_btn.pressed.connect(func():
 		Game.rain = not Game.rain
 		Game.save()
-		upd_rain.call()
-	rain_btn.pressed.connect(tog_rain)
-	main_panel.add_child(rain_btn)
-	best_lbl = _label("", 22, Color(0.85, 0.88, 0.95))
-	main_panel.add_child(best_lbl)
-	main_panel.add_child(_spacer(6))
-	var ride := _button("RIDE", Color(0.88, 0.5, 0.04), 40)
-	ride.custom_minimum_size = Vector2(420, 86)
-	ride.pressed.connect(_start)
-	main_panel.add_child(ride)
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 10)
-	main_panel.add_child(row)
-	var gar_btn := _button("Garage", Color(0.16, 0.18, 0.24), 24)
-	gar_btn.custom_minimum_size = Vector2(268, 58)
-	gar_btn.pressed.connect(func(): _show_garage(true))
-	row.add_child(gar_btn)
-	var set_btn := _button("Settings", Color(0.16, 0.18, 0.24), 24)
-	set_btn.custom_minimum_size = Vector2(268, 58)
-	set_btn.pressed.connect(func(): _show_settings(true))
-	row.add_child(set_btn)
+		_update_ride_setup())
+	col.add_child(_weather_btn)
+	# Width follows the screen (narrow phones / tablets) within limits.
+	var size_col := func():
+		var w: float = clampf(ui.size.x * 0.34, 340.0, 500.0)
+		for b in col.get_children():
+			if b is Control:
+				(b as Control).custom_minimum_size.x = w
+	ui.resized.connect(size_col)
+	size_col.call_deferred()
 
-	var credit := _label("R1 model: \"2022 Yamaha R1\" by Hari (Sketchfab). Kawasaki + biker models: user supplied", 14, Color(1, 1, 1, 0.35))
-	credit.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	credit.position = Vector2(-720, -34)
-	credit.size = Vector2(700, 24)
-	credit.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	ui.add_child(credit)
-	cash_lbl = _label("$%d" % Game.cash, 30, ACCENT)
-	cash_lbl.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	cash_lbl.position = Vector2(-260, 28)
-	cash_lbl.size = Vector2(220, 40)
-	cash_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	ui.add_child(cash_lbl)
-	_build_settings()
-	_build_garage()
+	# --- bottom: best results + credit ---
+	var bottom := HBoxContainer.new()
+	bottom.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	bottom.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	bottom.add_theme_constant_override("separation", 14)
+	home.add_child(bottom)
+	var trophy := MenuIcon.new()
+	trophy.kind = "trophy"
+	trophy.custom_minimum_size = Vector2(26, 26)
+	bottom.add_child(trophy)
+	best_lbl = _text("", F_SUB, 17, Color(1, 1, 1, 0.85))
+	bottom.add_child(best_lbl)
+	var fill := Control.new()
+	fill.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bottom.add_child(fill)
+	var credit := _text("R1: \"2022 Yamaha R1\" by Hari (Sketchfab)  ·  Kawasaki + biker models: user supplied", F_BODY, 12, Color(1, 1, 1, 0.35))
+	credit.add_theme_constant_override("outline_size", 0)
+	bottom.add_child(credit)
+
+	_build_settings(safe)
+	_build_garage(safe)
 	bike.set_paint(Game.bike_color)
 	_select_mode(Game.mode)
 	_select_time(Game.time_of_day)
+	cash_lbl.text = _money(Game.cash)
+	_set_page("home")
 
-func _build_settings() -> void:
-	settings_panel = PanelContainer.new()
+## Full-rect margin container inset by the device safe area (notches, rounded corners).
+func _safe_margin() -> MarginContainer:
+	var m := MarginContainer.new()
+	m.set_anchors_preset(Control.PRESET_FULL_RECT)
+	m.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var apply := func():
+		var l := 40.0
+		var r := 40.0
+		var t := 26.0
+		var b := 22.0
+		var win := DisplayServer.window_get_size()
+		var sa := DisplayServer.get_display_safe_area()
+		if win.x > 0 and sa.size.x > 0 and ui.size.x > 0:
+			var k := ui.size.x / float(win.x)
+			l = maxf(l, sa.position.x * k + 12.0)
+			r = maxf(r, (win.x - sa.end.x) * k + 12.0)
+			t = maxf(t, sa.position.y * k + 8.0)
+			b = maxf(b, (win.y - sa.end.y) * k + 8.0)
+		m.add_theme_constant_override("margin_left", int(l))
+		m.add_theme_constant_override("margin_right", int(r))
+		m.add_theme_constant_override("margin_top", int(t))
+		m.add_theme_constant_override("margin_bottom", int(b))
+	ui.resized.connect(apply)
+	apply.call_deferred()
+	return m
+
+func _gradient(from: Vector2, to: Vector2, c0: Color, c1: Color, preset: int, frac: float) -> TextureRect:
+	var tr := TextureRect.new()
+	var g := Gradient.new()
+	g.set_color(0, c0)
+	g.set_color(1, c1)
+	var gt := GradientTexture2D.new()
+	gt.gradient = g
+	gt.fill_from = from
+	gt.fill_to = to
+	gt.width = 64
+	gt.height = 64
+	tr.texture = gt
+	tr.set_anchors_preset(preset)
+	match preset:
+		Control.PRESET_LEFT_WIDE:
+			tr.anchor_right = frac
+		Control.PRESET_RIGHT_WIDE:
+			tr.anchor_left = 1.0 - frac
+		Control.PRESET_BOTTOM_WIDE:
+			tr.anchor_top = 1.0 - frac
+		Control.PRESET_TOP_WIDE:
+			tr.anchor_bottom = frac
+	tr.offset_left = 0
+	tr.offset_right = 0
+	tr.offset_top = 0
+	tr.offset_bottom = 0
+	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	tr.stretch_mode = TextureRect.STRETCH_SCALE
+	tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return tr
+
+## Slanted menu button with an icon on the left; `primary` = the big red RIDE button.
+func _menu_button(t: String, icon: String, primary: bool) -> Button:
+	var b := Button.new()
+	b.focus_mode = Control.FOCUS_NONE
+	b.custom_minimum_size = Vector2(420, 92 if primary else 62)
+	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	b.text = t
+	b.add_theme_font_override("font", F_BTN)
+	b.add_theme_font_size_override("font_size", 38 if primary else 22)
+	for st in ["normal", "hover", "pressed"]:
+		var sb := StyleBoxFlat.new()
+		if primary:
+			sb.bg_color = RED.lightened(0.08 if st == "hover" else (0.18 if st == "pressed" else 0.0))
+			sb.border_color = Color(1, 0.45, 0.45, 0.9)
+			sb.border_width_top = 2
+			sb.border_width_bottom = 2
+			sb.shadow_color = Color(1, 0.1, 0.12, 0.45)
+			sb.shadow_size = 16
+		else:
+			sb.bg_color = Color(0.08, 0.085, 0.11, 0.78).lightened(0.08 if st == "hover" else (0.16 if st == "pressed" else 0.0))
+			sb.border_color = Color(1, 1, 1, 0.16)
+			sb.set_border_width_all(1)
+			sb.border_width_left = 4
+		sb.skew = Vector2(0.22, 0)
+		sb.set_corner_radius_all(4)
+		sb.content_margin_left = 92 if primary else 78
+		sb.content_margin_right = 28
+		b.add_theme_stylebox_override(st, sb)
+	for c in ["font_color", "font_hover_color", "font_pressed_color"]:
+		b.add_theme_color_override(c, Color.WHITE)
+	var ic := MenuIcon.new()
+	ic.kind = icon
+	ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ic.set_anchors_preset(Control.PRESET_CENTER_LEFT)
+	var isz := 40.0 if primary else 32.0
+	ic.custom_minimum_size = Vector2(isz, isz)
+	ic.size = Vector2(isz, isz)
+	ic.position = Vector2(30 if primary else 26, -isz * 0.5)
+	b.add_child(ic)
+	if primary:
+		var chev := MenuIcon.new()
+		chev.kind = "chevrons"
+		chev.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		chev.set_anchors_preset(Control.PRESET_CENTER_RIGHT)
+		chev.size = Vector2(34, 30)
+		chev.position = Vector2(-62, -15)
+		b.add_child(chev)
+	return b
+
+func _icon_button(icon: String, sz: float) -> Button:
+	var b := Button.new()
+	b.focus_mode = Control.FOCUS_NONE
+	b.custom_minimum_size = Vector2(sz, sz)
+	for st in ["normal", "hover", "pressed"]:
+		b.add_theme_stylebox_override(st, _box(Color(0, 0, 0, 0.45 if st == "normal" else 0.65), int(sz * 0.5), Color(1, 1, 1, 0.14), 1, 0, 0))
+	var ic := MenuIcon.new()
+	ic.kind = icon
+	ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ic.set_anchors_preset(Control.PRESET_FULL_RECT)
+	ic.offset_left = sz * 0.2
+	ic.offset_top = sz * 0.2
+	ic.offset_right = -sz * 0.2
+	ic.offset_bottom = -sz * 0.2
+	b.add_child(ic)
+	return b
+
+func _box(c: Color, radius: int, border: Color, bw: int, mh: int, mv: int) -> StyleBoxFlat:
 	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.05, 0.06, 0.09, 0.95)
-	sb.set_corner_radius_all(22)
-	sb.content_margin_left = 36
-	sb.content_margin_right = 36
-	sb.content_margin_top = 24
-	sb.content_margin_bottom = 24
-	settings_panel.add_theme_stylebox_override("panel", sb)
-	settings_panel.position = Vector2(64, 60)
+	sb.bg_color = c
+	sb.set_corner_radius_all(radius)
+	sb.border_color = border
+	sb.set_border_width_all(bw)
+	sb.content_margin_left = mh
+	sb.content_margin_right = mh
+	sb.content_margin_top = mv
+	sb.content_margin_bottom = mv
+	return sb
+
+func _text(t: String, f: Font, sz: int, col: Color) -> Label:
+	var l := Label.new()
+	l.text = t
+	l.add_theme_font_override("font", f)
+	l.add_theme_font_size_override("font_size", sz)
+	l.add_theme_color_override("font_color", col)
+	l.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.5))
+	l.add_theme_constant_override("outline_size", 3)
+	return l
+
+func _money(v: int) -> String:
+	var s := str(v)
+	var out := ""
+	while s.length() > 3:
+		out = "," + s.substr(s.length() - 3) + out
+		s = s.substr(0, s.length() - 3)
+	return s + out
+
+func _update_ride_setup() -> void:
+	if _mode_btn == null:
+		return
+	_mode_btn.text = "MODE   " + String(Game.MODE_NAMES[Game.mode]).to_upper()
+	_time_btn.text = "TIME   " + String(Game.TIME_NAMES[Game.time_of_day]).to_upper()
+	(_time_btn.get_child(0) as MenuIcon).kind = "moon" if Game.time_of_day == Game.TimeOfDay.NIGHT else "sun"
+	_weather_btn.text = "WEATHER   " + ("RAIN" if Game.rain else "CLEAR")
+	(_weather_btn.get_child(0) as MenuIcon).kind = "rain" if Game.rain else "cloud"
+	for b in [_time_btn, _weather_btn]:
+		(b.get_child(0) as MenuIcon).queue_redraw()
+
+# ------------------------------------------------------------------ settings
+
+func _build_settings(parent: Control) -> void:
+	settings_panel = PanelContainer.new()
+	settings_panel.add_theme_stylebox_override("panel", _box(Color(0.045, 0.05, 0.065, 0.97), 18, Color(1, 1, 1, 0.08), 1, 30, 22))
 	settings_panel.visible = false
-	ui.add_child(settings_panel)
+	parent.add_child(settings_panel)
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 14)
 	settings_panel.add_child(v)
-	v.add_child(_label("SETTINGS", 44, Color.WHITE))
-	var grid := GridContainer.new()
-	grid.columns = 4
-	grid.add_theme_constant_override("h_separation", 26)
-	grid.add_theme_constant_override("v_separation", 12)
-	v.add_child(grid)
-	_cycle_row(grid, "Steering", ["Tilt", "Touch buttons"], func(): return Game.steering, func(i): Game.steering = i)
-	_slider_row(grid, "Cockpit height", -0.12, 0.15, func(): return Game.cam_height, func(x): Game.cam_height = x)
-	_slider_row(grid, "Tilt sensitivity", 0.5, 2.0, func(): return Game.tilt_sensitivity, func(x): Game.tilt_sensitivity = x)
-	_slider_row(grid, "Cockpit forward", -0.15, 0.15, func(): return Game.cam_forward, func(x): Game.cam_forward = x)
-	_slider_row(grid, "Button sensitivity", 0.3, 2.0, func(): return Game.button_sensitivity, func(x): Game.button_sensitivity = x)
-	_slider_row(grid, "Field of view", 45.0, 85.0, func(): return Game.cam_fov, func(x): Game.cam_fov = x)
-	_cycle_row(grid, "Steering assist", ["Off (pro lean)", "On"], func(): return 1 if Game.assist else 0, func(i): Game.assist = i == 1)
-	_slider_row(grid, "Look down", -22.0, -2.0, func(): return Game.cam_pitch, func(x): Game.cam_pitch = x)
-	_cycle_row(grid, "Graphics", ["Low", "Medium", "High"], func(): return Game.quality, func(i): Game.quality = i)
-	_slider_row(grid, "Volume", 0.0, 1.0, func(): return Game.sfx_volume, func(x): Game.sfx_volume = x)
-	_cycle_row(grid, "Helmet view", ["Off", "On"], func(): return 1 if Game.helmet_view else 0, func(i): Game.helmet_view = i == 1)
-	_cycle_row(grid, "Handling", ["Assisted", "Advanced", "Simulation"], func(): return Game.handling, func(i): Game.handling = i)
-	_slider_row(grid, "Camera effects", 0.0, 1.0, func(): return Game.camera_effects, func(x): Game.camera_effects = x)
-	_cycle_row(grid, "Debug telemetry", ["Off", "On"], func(): return 1 if Game.debug_overlay else 0, func(i): Game.debug_overlay = i == 1)
-	_cycle_row(grid, "Camera", ["Cockpit", "Chase"], func(): return 1 if Game.view == Game.View.CHASE else 0, func(i): Game.view = Game.View.CHASE if i == 1 else Game.View.FIRST_PERSON)
-	_slider_row(grid, "Chase height", -0.3, 0.8, func(): return Game.chase_height, func(x): Game.chase_height = x)
-	_slider_row(grid, "Chase forward", -1.5, 1.0, func(): return Game.chase_forward, func(x): Game.chase_forward = x)
-	var back := _button("Done", Color(0.88, 0.5, 0.04), 28)
-	back.custom_minimum_size = Vector2(300, 64)
-	back.pressed.connect(func(): _show_settings(false))
-	v.add_child(back)
+	# Header: title, tabs, done.
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 18)
+	v.add_child(head)
+	head.add_child(_text("SETTINGS", F_LOGO, 34, Color.WHITE))
+	var tabs := HBoxContainer.new()
+	tabs.add_theme_constant_override("separation", 6)
+	tabs.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tabs.alignment = BoxContainer.ALIGNMENT_CENTER
+	head.add_child(tabs)
+	var done := _flat_button("DONE", RED, 20)
+	done.custom_minimum_size = Vector2(130, 48)
+	done.pressed.connect(func(): _show_settings(false))
+	head.add_child(done)
+	var line := ColorRect.new()
+	line.color = Color(1, 1, 1, 0.08)
+	line.custom_minimum_size = Vector2(0, 1)
+	v.add_child(line)
+	# Pages (each scrolls, so nothing can run off the screen).
+	var pages := {
+		"CONTROLS": [
+			["cycle", "Steering", ["Tilt", "Touch buttons"], func(): return Game.steering, func(i): Game.steering = i],
+			["slider", "Tilt sensitivity", 0.5, 2.0, func(): return Game.tilt_sensitivity, func(x): Game.tilt_sensitivity = x],
+			["slider", "Button sensitivity", 0.3, 2.0, func(): return Game.button_sensitivity, func(x): Game.button_sensitivity = x],
+			["cycle", "Steering assist", ["Off (pro lean)", "On"], func(): return 1 if Game.assist else 0, func(i): Game.assist = i == 1],
+		],
+		"CAMERA": [
+			["cycle", "Camera", ["Cockpit", "Chase"], func(): return 1 if Game.view == Game.View.CHASE else 0, func(i): Game.view = Game.View.CHASE if i == 1 else Game.View.FIRST_PERSON],
+			["slider", "Field of view", 45.0, 85.0, func(): return Game.cam_fov, func(x): Game.cam_fov = x],
+			["slider", "Cockpit height", -0.12, 0.15, func(): return Game.cam_height, func(x): Game.cam_height = x],
+			["slider", "Cockpit forward", -0.15, 0.15, func(): return Game.cam_forward, func(x): Game.cam_forward = x],
+			["slider", "Look down", -22.0, -2.0, func(): return Game.cam_pitch, func(x): Game.cam_pitch = x],
+			["slider", "Chase height", -0.3, 0.8, func(): return Game.chase_height, func(x): Game.chase_height = x],
+			["slider", "Chase forward", -1.5, 1.0, func(): return Game.chase_forward, func(x): Game.chase_forward = x],
+			["cycle", "Helmet view", ["Off", "On"], func(): return 1 if Game.helmet_view else 0, func(i): Game.helmet_view = i == 1],
+			["slider", "Camera effects", 0.0, 1.0, func(): return Game.camera_effects, func(x): Game.camera_effects = x],
+		],
+		"GAMEPLAY": [
+			["cycle", "Handling", ["Assisted", "Advanced", "Simulation"], func(): return Game.handling, func(i): Game.handling = i],
+			["cycle", "Debug telemetry", ["Off", "On"], func(): return 1 if Game.debug_overlay else 0, func(i): Game.debug_overlay = i == 1],
+		],
+		"GRAPHICS & SOUND": [
+			["cycle", "Graphics", ["Low", "Medium", "High"], func(): return Game.quality, func(i): Game.quality = i],
+			["slider", "Volume", 0.0, 1.0, func(): return Game.sfx_volume, func(x): Game.sfx_volume = x],
+		],
+	}
+	var body := Control.new()
+	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	v.add_child(body)
+	var k := 0
+	for title in pages:
+		var tb := _tab_button(title)
+		var idx := k
+		tb.pressed.connect(func(): _select_tab(idx))
+		tabs.add_child(tb)
+		_tab_btns.append(tb)
+		var sc := ScrollContainer.new()
+		sc.set_anchors_preset(Control.PRESET_FULL_RECT)
+		sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		body.add_child(sc)
+		var list := VBoxContainer.new()
+		list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		list.add_theme_constant_override("separation", 6)
+		sc.add_child(list)
+		for row in pages[title]:
+			if row[0] == "cycle":
+				list.add_child(_cycle_row(row[1], row[2], row[3], row[4]))
+			else:
+				list.add_child(_slider_row(row[1], row[2], row[3], row[4], row[5]))
+		_tab_pages.append(sc)
+		k += 1
+	_select_tab(0)
 
-func _cycle_row(grid: GridContainer, title: String, options: Array, getter: Callable, setter: Callable) -> void:
-	grid.add_child(_label(title, 24, Color(0.85, 0.88, 0.95)))
-	var b := _button(options[getter.call()], Color(0.16, 0.18, 0.24), 22)
-	b.custom_minimum_size = Vector2(260, 52)
-	var cb := func():
-		var i: int = (int(getter.call()) + 1) % options.size()
+func _select_tab(i: int) -> void:
+	for k in _tab_pages.size():
+		_tab_pages[k].visible = k == i
+		var on := k == i
+		for st in ["normal", "hover", "pressed"]:
+			var sb := _box(Color(1, 1, 1, 0.1) if on else Color(0, 0, 0, 0), 8, RED if on else Color(0, 0, 0, 0), 0, 16, 8)
+			sb.border_width_bottom = 3 if on else 0
+			_tab_btns[k].add_theme_stylebox_override(st, sb)
+		_tab_btns[k].add_theme_color_override("font_color", Color.WHITE if on else Color(1, 1, 1, 0.55))
+		_tab_btns[k].add_theme_color_override("font_hover_color", Color.WHITE)
+
+func _tab_button(t: String) -> Button:
+	var b := Button.new()
+	b.text = t
+	b.focus_mode = Control.FOCUS_NONE
+	b.add_theme_font_override("font", F_BTN)
+	b.add_theme_font_size_override("font_size", 16)
+	return b
+
+func _row_shell(title: String) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 16)
+	row.custom_minimum_size = Vector2(0, 58)
+	var l := _text(title, F_UI, 21, Color(0.9, 0.92, 0.97))
+	l.add_theme_constant_override("outline_size", 0)
+	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	row.add_child(l)
+	return row
+
+func _cycle_row(title: String, options: Array, getter: Callable, setter: Callable) -> Control:
+	var row := _row_shell(title)
+	var box := HBoxContainer.new()
+	box.custom_minimum_size = Vector2(330, 50)
+	box.add_theme_constant_override("separation", 0)
+	row.add_child(box)
+	var prev := _flat_button("‹", Color(1, 1, 1, 0.08), 26)
+	prev.custom_minimum_size = Vector2(54, 50)
+	var val := _text(options[getter.call()], F_BTN, 19, Color.WHITE)
+	val.add_theme_constant_override("outline_size", 0)
+	val.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	val.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	val.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var nxt := _flat_button("›", Color(1, 1, 1, 0.08), 26)
+	nxt.custom_minimum_size = Vector2(54, 50)
+	var step := func(d: int):
+		var i: int = posmod(int(getter.call()) + d, options.size())
 		setter.call(i)
-		b.text = options[i]
+		val.text = options[i]
 		Game.save()
-	b.pressed.connect(cb)
-	grid.add_child(b)
+	prev.pressed.connect(func(): step.call(-1))
+	nxt.pressed.connect(func(): step.call(1))
+	box.add_child(prev)
+	box.add_child(val)
+	box.add_child(nxt)
+	return row
 
-func _slider_row(grid: GridContainer, title: String, lo: float, hi: float, getter: Callable, setter: Callable) -> void:
-	grid.add_child(_label(title, 24, Color(0.85, 0.88, 0.95)))
+func _slider_row(title: String, lo: float, hi: float, getter: Callable, setter: Callable) -> Control:
+	var row := _row_shell(title)
 	var s := HSlider.new()
 	s.min_value = lo
 	s.max_value = hi
 	s.step = (hi - lo) / 100.0
 	s.value = getter.call()
-	s.custom_minimum_size = Vector2(260, 52)
+	s.custom_minimum_size = Vector2(330, 50)
+	var track := StyleBoxFlat.new()
+	track.bg_color = Color(1, 1, 1, 0.14)
+	track.set_corner_radius_all(3)
+	track.content_margin_top = 3
+	track.content_margin_bottom = 3
+	var fill := track.duplicate() as StyleBoxFlat
+	fill.bg_color = RED
+	s.add_theme_stylebox_override("slider", track)
+	s.add_theme_stylebox_override("grabber_area", fill)
+	s.add_theme_stylebox_override("grabber_area_highlight", fill)
+	var knob := GradientTexture2D.new()
+	var kg := Gradient.new()
+	kg.set_color(0, Color.WHITE)
+	kg.add_point(0.62, Color.WHITE)
+	kg.set_color(kg.get_point_count() - 1, Color(1, 1, 1, 0))
+	knob.gradient = kg
+	knob.fill = GradientTexture2D.FILL_RADIAL
+	knob.fill_from = Vector2(0.5, 0.5)
+	knob.fill_to = Vector2(1.0, 0.5)
+	knob.width = 30
+	knob.height = 30
+	s.add_theme_icon_override("grabber", knob)
+	s.add_theme_icon_override("grabber_highlight", knob)
 	var cb := func(x: float):
 		setter.call(x)
 		Game.save()
 	s.value_changed.connect(cb)
-	grid.add_child(s)
+	row.add_child(s)
+	return row
 
-func _build_garage() -> void:
+func _flat_button(t: String, bg_c: Color, fs: int) -> Button:
+	var b := Button.new()
+	b.text = t
+	b.focus_mode = Control.FOCUS_NONE
+	b.add_theme_font_override("font", F_BTN)
+	b.add_theme_font_size_override("font_size", fs)
+	for st in ["normal", "hover", "pressed"]:
+		var sb := _box(bg_c.lightened(0.1 if st == "hover" else (0.2 if st == "pressed" else 0.0)), 8, Color(0, 0, 0, 0), 0, 14, 4)
+		b.add_theme_stylebox_override(st, sb)
+	for c in ["font_color", "font_hover_color", "font_pressed_color"]:
+		b.add_theme_color_override(c, Color.WHITE)
+	return b
+
+# ------------------------------------------------------------------ garage
+
+func _build_garage(parent: Control) -> void:
 	garage_panel = PanelContainer.new()
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.05, 0.06, 0.09, 0.93)
-	sb.set_corner_radius_all(22)
-	sb.content_margin_left = 36
-	sb.content_margin_right = 36
-	sb.content_margin_top = 24
-	sb.content_margin_bottom = 24
-	garage_panel.add_theme_stylebox_override("panel", sb)
-	garage_panel.position = Vector2(64, 50)
+	garage_panel.add_theme_stylebox_override("panel", _box(Color(0.045, 0.05, 0.065, 0.9), 18, Color(1, 1, 1, 0.08), 1, 28, 20))
 	garage_panel.visible = false
-	ui.add_child(garage_panel)
+	garage_panel.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	parent.add_child(garage_panel)
+	# Left half of the screen (the bike is framed on the right).
+	var fit := func():
+		garage_panel.custom_minimum_size.x = clampf(ui.size.x * 0.5, 520.0, 720.0)
+	ui.resized.connect(fit)
+	fit.call_deferred()
+	var sc := ScrollContainer.new()
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	garage_panel.add_child(sc)
 	var v := VBoxContainer.new()
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	v.add_theme_constant_override("separation", 12)
-	garage_panel.add_child(v)
-	v.add_child(_label("GARAGE", 44, Color.WHITE))
+	sc.add_child(v)
+	var head := HBoxContainer.new()
+	v.add_child(head)
+	var gt := _text("GARAGE", F_LOGO, 34, Color.WHITE)
+	gt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(gt)
+	var back := _flat_button("DONE", RED, 20)
+	back.custom_minimum_size = Vector2(130, 48)
+	back.pressed.connect(func(): _show_garage(false))
+	head.add_child(back)
 	# --- bike selector ---
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 14)
+	row.add_theme_constant_override("separation", 10)
 	v.add_child(row)
-	var prev := _button("<", Color(0.16, 0.18, 0.24), 28)
-	prev.custom_minimum_size = Vector2(64, 60)
+	var prev := _flat_button("‹", Color(1, 1, 1, 0.08), 30)
+	prev.custom_minimum_size = Vector2(54, 64)
 	prev.pressed.connect(func(): _browse_bike(-1))
 	row.add_child(prev)
 	var nb := VBoxContainer.new()
-	nb.custom_minimum_size = Vector2(430, 0)
+	nb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	nb.add_theme_constant_override("separation", 0)
-	_bike_name = _label("", 30, Color.WHITE)
-	_bike_blurb = _label("", 15, Color(1, 1, 1, 0.6))
+	_bike_name = _text("", F_BTN, 26, Color.WHITE)
+	_bike_name.clip_text = true
+	_bike_blurb = _text("", F_BODY, 14, Color(1, 1, 1, 0.6))
+	_bike_blurb.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	nb.add_child(_bike_name)
 	nb.add_child(_bike_blurb)
 	row.add_child(nb)
-	var nxt := _button(">", Color(0.16, 0.18, 0.24), 28)
-	nxt.custom_minimum_size = Vector2(64, 60)
+	var nxt := _flat_button("›", Color(1, 1, 1, 0.08), 30)
+	nxt.custom_minimum_size = Vector2(54, 64)
 	nxt.pressed.connect(func(): _browse_bike(1))
 	row.add_child(nxt)
-	_bike_btn = _button("", Color(0.88, 0.5, 0.04), 22)
-	_bike_btn.custom_minimum_size = Vector2(170, 60)
+	_bike_btn = _flat_button("", RED, 18)
+	_bike_btn.custom_minimum_size = Vector2(130, 64)
 	_bike_btn.pressed.connect(_bike_action)
-	row.add_child(_bike_btn)
-	_bike_stats = _label("", 16, Color(0.85, 0.88, 0.95))
+	v.add_child(_bike_btn)
+	_bike_stats = _text("", F_SUB, 15, Color(0.85, 0.88, 0.95))
 	v.add_child(_bike_stats)
-	v.add_child(_label("PAINT", 18, Color(1, 1, 1, 0.6)))
-	var paints := HBoxContainer.new()
-	paints.add_theme_constant_override("separation", 10)
+	v.add_child(_text("PAINT", F_BTN, 15, Color(1, 1, 1, 0.55)))
+	var paints := HFlowContainer.new()
+	paints.add_theme_constant_override("h_separation", 8)
+	paints.add_theme_constant_override("v_separation", 8)
 	v.add_child(paints)
 	for i in BikeVisual.PAINTS.size():
 		var b := Button.new()
-		b.custom_minimum_size = Vector2(70, 58)
+		b.custom_minimum_size = Vector2(58, 48)
 		b.focus_mode = Control.FOCUS_NONE
 		b.tooltip_text = BikeVisual.PAINTS[i][0]
 		var pick := func():
@@ -375,35 +735,40 @@ func _build_garage() -> void:
 		b.pressed.connect(pick)
 		paints.add_child(b)
 		_paint_btns.append(b)
-	v.add_child(_spacer(4))
-	v.add_child(_label("UPGRADES", 18, Color(1, 1, 1, 0.6)))
-	var grid := GridContainer.new()
-	grid.columns = 3
-	grid.add_theme_constant_override("h_separation", 22)
-	grid.add_theme_constant_override("v_separation", 10)
-	v.add_child(grid)
+	v.add_child(_text("UPGRADES", F_BTN, 15, Color(1, 1, 1, 0.55)))
 	for kind in ["engine", "brakes", "handling"]:
 		var info: Array = Game.UPGRADE_INFO[kind]
+		var r := HBoxContainer.new()
+		r.add_theme_constant_override("separation", 12)
+		v.add_child(r)
 		var name_box := VBoxContainer.new()
-		name_box.add_theme_constant_override("separation", 0)
-		name_box.add_child(_label(info[0], 26, Color.WHITE))
-		name_box.add_child(_label(info[1], 15, Color(1, 1, 1, 0.55)))
-		grid.add_child(name_box)
-		var pips := _label("", 28, ACCENT)
-		grid.add_child(pips)
-		var buy := _button("", Color(0.88, 0.5, 0.04), 22)
-		buy.custom_minimum_size = Vector2(170, 54)
+		name_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		name_box.add_theme_constant_override("separation", -2)
+		name_box.add_child(_text(info[0], F_BTN, 21, Color.WHITE))
+		var sub := _text(info[1], F_BODY, 13, Color(1, 1, 1, 0.55))
+		name_box.add_child(sub)
+		r.add_child(name_box)
+		var pips := _text("", F_UI, 20, RED)
+		pips.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		r.add_child(pips)
+		var buy := _flat_button("", RED, 18)
+		buy.custom_minimum_size = Vector2(120, 50)
 		var do_buy := func():
 			Game.buy_upgrade(kind)
 			_refresh_garage()
 		buy.pressed.connect(do_buy)
-		grid.add_child(buy)
+		r.add_child(buy)
 		_upgrade_rows[kind] = [pips, buy]
-	var back := _button("Done", Color(0.16, 0.18, 0.24), 26)
-	back.custom_minimum_size = Vector2(240, 60)
-	back.pressed.connect(func(): _show_garage(false))
-	v.add_child(back)
 	_refresh_garage()
+
+func _set_page(p: String) -> void:
+	home.visible = p == "home"
+	settings_panel.visible = p == "settings"
+	garage_panel.visible = p == "garage"
+	# The key art covers the 3D showroom except in the garage (no 3D rendering behind it).
+	bg.visible = p != "garage" and bg.texture != null
+	get_viewport().disable_3d = bg.visible
+	(_shade.get_child(1) as CanvasItem).visible = p != "garage"
 
 func _spawn_bike(i: int) -> void:
 	if bike:
@@ -435,7 +800,7 @@ func _bike_action() -> void:
 	_refresh_garage()
 
 func _refresh_garage() -> void:
-	cash_lbl.text = "$%d" % Game.cash
+	cash_lbl.text = _money(Game.cash)
 	var d := BikeDefs.get_def(_browse)
 	_bike_name.text = d["name"]
 	_bike_blurb.text = d["blurb"]
@@ -446,7 +811,7 @@ func _refresh_garage() -> void:
 		_bike_btn.text = "RIDING" if Game.bike == _browse else "OWNED"
 		_bike_btn.disabled = true
 	else:
-		_bike_btn.text = "BUY $%d" % int(d["price"])
+		_bike_btn.text = "BUY  $%s" % _money(int(d["price"]))
 		_bike_btn.disabled = Game.cash < int(d["price"])
 	_bike_btn.modulate.a = 0.6 if _bike_btn.disabled and not owned else 1.0
 	for i in _paint_btns.size():
@@ -465,7 +830,7 @@ func _refresh_garage() -> void:
 		var buy: Button = _upgrade_rows[kind][1]
 		var t := ""
 		for k in Game.UPGRADE_MAX:
-			t += "■ " if k < lvl else "□ "
+			t += "▰" if k < lvl else "▱"
 		pips.text = t
 		if lvl >= Game.UPGRADE_MAX:
 			buy.text = "MAX"
@@ -477,8 +842,7 @@ func _refresh_garage() -> void:
 		buy.modulate.a = 0.45 if buy.disabled else 1.0
 
 func _show_garage(on: bool) -> void:
-	garage_panel.visible = on
-	main_panel.visible = not on
+	_set_page("garage" if on else "home")
 	if on:
 		_refresh_garage()
 	elif _browse != Game.bike:
@@ -487,74 +851,29 @@ func _show_garage(on: bool) -> void:
 		_spawn_bike(Game.bike)
 
 func _show_settings(on: bool) -> void:
-	settings_panel.visible = on
-	main_panel.visible = not on
+	_set_page("settings" if on else "home")
 
 func _select_mode(i: int) -> void:
 	Game.mode = i
-	for k in _mode_btns.size():
-		_style_seg(_mode_btns[k], k == i)
+	Game.save()
+	_update_ride_setup()
 	_update_best()
 
 func _select_time(i: int) -> void:
 	Game.time_of_day = i
-	for k in _time_btns.size():
-		_style_seg(_time_btns[k], k == i)
+	Game.save()
+	_update_ride_setup()
 
 func _update_best() -> void:
 	if best_lbl:
-		best_lbl.text = "Best score: %d     Best distance: %.1f km" % [Game.best_score(Game.mode), Game.best_distance / 1000.0]
+		best_lbl.text = "BEST  %s   ·   %.1f KM" % [_money(Game.best_score(Game.mode)), Game.best_distance / 1000.0]
 
 func _start() -> void:
 	Game.save()
 	Game.run_seed = randi() % 100000
 	get_tree().change_scene_to_file("res://scenes/game.tscn")
 
-func _label(t: String, size: int, col: Color) -> Label:
-	var l := Label.new()
-	l.text = t
-	l.add_theme_font_size_override("font_size", size)
-	l.add_theme_color_override("font_color", col)
-	l.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.6))
-	l.add_theme_constant_override("outline_size", 4)
-	return l
-
 func _spacer(h: float) -> Control:
 	var c := Control.new()
 	c.custom_minimum_size = Vector2(0, h)
 	return c
-
-func _button(t: String, bg: Color, fs: int) -> Button:
-	var b := Button.new()
-	b.text = t
-	b.focus_mode = Control.FOCUS_NONE
-	b.add_theme_font_size_override("font_size", fs)
-	for st in ["normal", "hover", "pressed"]:
-		var sb := StyleBoxFlat.new()
-		sb.bg_color = bg.lightened(0.1 if st == "hover" else (0.22 if st == "pressed" else 0.0))
-		sb.set_corner_radius_all(16)
-		sb.content_margin_left = 16
-		sb.content_margin_right = 16
-		b.add_theme_stylebox_override(st, sb)
-	b.add_theme_color_override("font_color", Color.WHITE)
-	b.add_theme_color_override("font_hover_color", Color.WHITE)
-	b.add_theme_color_override("font_pressed_color", Color.WHITE)
-	return b
-
-func _seg_button(t: String) -> Button:
-	var b := _button(t, Color(0.16, 0.18, 0.24), 22)
-	b.custom_minimum_size = Vector2(172, 56)
-	return b
-
-func _style_seg(b: Button, on: bool) -> void:
-	for st in ["normal", "hover", "pressed"]:
-		var sb := StyleBoxFlat.new()
-		sb.bg_color = Color(0.16, 0.18, 0.24, 0.9) if not on else Color(0.95, 0.95, 0.97)
-		if st == "hover":
-			sb.bg_color = sb.bg_color.lightened(0.06)
-		sb.set_corner_radius_all(14)
-		b.add_theme_stylebox_override(st, sb)
-	var fc := Color(0.05, 0.05, 0.07) if on else Color.WHITE
-	b.add_theme_color_override("font_color", fc)
-	b.add_theme_color_override("font_hover_color", fc)
-	b.add_theme_color_override("font_pressed_color", fc)

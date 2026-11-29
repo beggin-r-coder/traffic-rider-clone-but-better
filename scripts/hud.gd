@@ -45,8 +45,17 @@ func setup(w) -> void:
 	root = Control.new()
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var th := Theme.new()
+	th.default_font = preload("res://assets/fonts/Inter-SemiBold.otf")
+	root.theme = th
 	add_child(root)
-	_font = ThemeDB.fallback_font
+	# Fill the real visible area (phones wider than 16:9, tablets): re-fit on every resize.
+	var fit := func():
+		root.position = Vector2.ZERO
+		root.size = root.get_viewport_rect().size
+	get_viewport().size_changed.connect(fit)
+	fit.call()
+	_font = preload("res://assets/fonts/Inter-SemiBold.otf")
 	# Radial speed blur (first child: it samples the 3D frame). Off on low graphics.
 	speed_blur = ColorRect.new()
 	speed_blur.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -191,7 +200,7 @@ func setup(w) -> void:
 	retry_btn.position = Vector2(-130, -190)
 	retry_btn.size = Vector2(260, 78)
 	retry_btn.focus_mode = Control.FOCUS_NONE
-	_style_button(retry_btn, Color(0.88, 0.5, 0.04))
+	_style_button(retry_btn, Color(0.9, 0.13, 0.16))
 	retry_btn.pressed.connect(func(): world.restart())
 	retry_btn.visible = false
 	root.add_child(retry_btn)
@@ -491,7 +500,8 @@ func _modal(title: String) -> Array:
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 12)
 	box.add_child(v)
-	var t := _label(title, 48, Color.WHITE)
+	var t := _label(title, 46, Color.WHITE)
+	t.add_theme_font_override("font", preload("res://assets/fonts/InterDisplay-BlackItalic.otf"))
 	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(t)
 	return [shade, box, v]
@@ -505,7 +515,7 @@ func _button(parent: Control, text: String, cb: Callable, primary: bool = false)
 	b.custom_minimum_size = Vector2(340, 64)
 	b.add_theme_font_size_override("font_size", 28)
 	b.focus_mode = Control.FOCUS_NONE
-	_style_button(b, Color(0.85, 0.5, 0.05) if primary else Color(0.18, 0.2, 0.26))
+	_style_button(b, Color(0.9, 0.13, 0.16) if primary else Color(0.16, 0.17, 0.22))
 	b.pressed.connect(cb)
 	parent.add_child(b)
 	return b
