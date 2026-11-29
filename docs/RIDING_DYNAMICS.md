@@ -62,6 +62,9 @@ state from the animation side.
   the inside cheek, spine rolls in, chest turns to face the corner, head leads; the outside arm
   extends over the tank (shoulder held back, elbow up), the inside elbow bends and drops.
   `pose_test --leadseq`: weight shift half way 0.23 s after the input, bike lean half way 0.68 s.
+- **Knee hinge:** after the leg IK, thigh and shin are rolled about their own axes so the
+  kneecap faces out of the bend (no twisted calf / pinched knee). `--armseq` also reports the max
+  shin rotation per frame (with a forced dangle in the sequence).
 - **Natural "life" layer:** small continuous drifts (gaze, elbows, knees, seat), wind buffeting at
   speed, and occasional actions (mirror check, dash glance, elbow relax, foot re-placed on the
   peg, seat shuffle, neck stretch, knee off the tank). Seat weight shift onto the inside cheek as

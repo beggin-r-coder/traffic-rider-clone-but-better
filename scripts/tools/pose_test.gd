@@ -169,6 +169,7 @@ func run(dir: String) -> void:
 		var worst := {1.0: 0.0, -1.0: 0.0}
 		var prev := {}
 		var jumps := 0
+		var worst_shin := 0.0
 		for f in 600:
 			var t := f / 60.0
 			rider.throttle = 1.0 if t < 6.0 else 0.4
@@ -177,7 +178,17 @@ func run(dir: String) -> void:
 			rider.accel = 6.0 if t < 6.0 else 0.0
 			rider.lean = 0.0 if t < 6.0 else sin((t - 6.0) * 1.6) * 0.5
 			rider.steer = 0.0 if t < 6.0 else cos((t - 6.0) * 1.6) * 0.6
+			rider.force_dangle = smoothstep(3.0, 3.3, t) * (1.0 - smoothstep(4.5, 4.75, t))
 			rider.update_pose(1.0 / 60.0)
+			for side: float in [1.0, -1.0]:
+				var sdl: Dictionary = rider._side[side]
+				var q: Quaternion = rider.skel.get_bone_global_pose(sdl["leg"]).basis.get_rotation_quaternion()
+				if prev.has(side * 10.0):
+					var da := rad_to_deg((prev[side * 10.0] as Quaternion).angle_to(q))
+					if da > 5.0:
+						print("[shin] t=%.2f side=%+d %.1f deg" % [t, side, da])
+					worst_shin = maxf(worst_shin, da)
+				prev[side * 10.0] = q
 			for side: float in [1.0, -1.0]:
 				var sd: Dictionary = rider._side[side]
 				var el: Vector3 = rider.skel.get_bone_global_pose(sd["fore"]).origin
@@ -189,6 +200,7 @@ func run(dir: String) -> void:
 						if jumps < 40:
 							print("[armseq] jump side=%+d t=%.2f step=%.3f m speed=%.0f tuck=%.2f eo=%s hang=%.2f upper=%.2f lift=%.3f sh=%s" % [side, t, st, rider.speed, rider._tuck, rider._elbow_out.get(side), rider._hang, rider._upper, rider._torso_lift.x, rider.skel.get_bone_global_pose(sd["arm"]).origin.snapped(Vector3.ONE*0.001)])
 				prev[side] = el
+		print("[armseq] max shin rotation per frame: %.2f deg" % worst_shin)
 		print("[armseq] max elbow step per frame: right %.4f m, left %.4f m, frames with jumps: %d" % [worst[1.0], worst[-1.0], jumps])
 		get_tree().quit()
 		return
@@ -322,6 +334,7 @@ func run(dir: String) -> void:
 		"stopped": [0.0, 0.0, -0.087, 0.0, 0.0],
 		"kneedown": [0.5, 0.0, 0.9, 40.0, 1.0],
 		"brakein": [0.0, 1.0, 0.05, 40.0, 0.8],
+		"dangle": [0.0, 1.0, 0.08, 35.0, 0.8, 1.0],
 	}
 	var gc: Vector3 = rider.GRIP_IN.lerp(rider.GRIP_OUT, 0.5)
 	var pg: Vector3 = rider.PEG
@@ -340,6 +353,7 @@ func run(dir: String) -> void:
 		"hand_under": [gc + Vector3(0.26, -0.16, -0.35), gc, 28.0],
 		"left34": [Vector3(-2.0, 1.0, -1.2), Vector3(-0.2, 0.55, 0.1), 38.0],
 		"legs": [Vector3(1.9, 0.7, 0.05), Vector3(0.0, 0.68, 0.05), 32.0],
+		"chase_hi": [Vector3(0.6, 2.2, 3.2), Vector3(0, 0.8, 0.0), 34.0],
 		"legs_top": [Vector3(0.0, 2.3, 0.15), Vector3(0.0, 0.7, 0.1), 34.0],
 	}
 	for st in states:
@@ -351,6 +365,7 @@ func run(dir: String) -> void:
 		rider.lean = s[2]
 		rider.turn_ahead = s[4] if s.size() > 4 else 0.0
 		rider.accel = -9.0 if s[1] > 0.5 else 0.0
+		rider.force_dangle = s[5] if s.size() > 5 else 0.0
 		for i in 40:
 			rider.update_pose(1.0 / 30.0)
 		bike.set_levers(rider.lever_pull, rider.clutch_pull)
@@ -369,7 +384,7 @@ func run(dir: String) -> void:
 			if st == "lean" and vn.begins_with("hand"):
 				continue
 			var v: Array = views[vn]
-			var lt := bike.lean_node.global_transform if (vn.begins_with("hand") or vn == "dash") else Transform3D.IDENTITY
+			var lt := bike.lean_node.global_transform if (vn.begins_with("hand") or vn == "dash" or vn.begins_with("chase")) else Transform3D.IDENTITY
 			cam.fov = v[2]
 			var upv := Vector3.FORWARD if vn == "hand_top" else Vector3.UP
 			cam.global_transform = Transform3D(Basis(), lt * v[0]).looking_at(lt * v[1], upv)

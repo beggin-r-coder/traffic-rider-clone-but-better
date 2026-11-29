@@ -73,6 +73,7 @@ var _children := {}                     # bone -> [descendant bones incl. itself
 var _b := {}                            # name -> index
 var _side := {}                         # 1.0 / -1.0 -> resolved bone indices for that side
 var _tip := {}                          # last bone of a chain -> tip offset in its rest-local frame
+var _knee_front_local := {}            # thigh / shin bone -> kneecap direction in its local frame
 var _hand_side_local := {}              # hand bone -> index->pinky direction in its local frame
 
 # inputs (smoothed)
@@ -196,6 +197,9 @@ func _measure_rig() -> void:
 			var reach := _vertex_reach(last, rest_g[last].origin, dir)
 			var tip := rest_g[last].origin + dir * maxf(reach - 0.006, 0.02)
 			_tip[last] = rest_g[last].affine_inverse() * tip
+		# Kneecap direction (rest pose faces +Z) in the thigh's and shin's local frames.
+		for lb in [d["upleg"], d["leg"]]:
+			_knee_front_local[lb] = rest_g[lb].basis.inverse() * Vector3(0, 0, 1)
 		# Index -> pinky across the knuckles. In the rest pose both hands' index side faces +Z.
 		var hb: int = d["hand"]
 		_hand_side_local[hb] = rest_g[hb].basis.inverse() * Vector3(0, 0, -1)
@@ -794,6 +798,7 @@ func _fp_forearm(side: float) -> void:
 # released, the corner direction flips, or the bike gets deep into the lean.
 enum Leg { INACTIVE, PREPARE, RELEASE, EXTEND, HOLD, RETRACT, REACQUIRE }
 const LEG_NAMES := ["inactive", "preparing", "foot release", "extension", "hold", "retraction", "peg reacquire"]
+var force_dangle := 0.0     # tools: hold a leg dangle (+1 right, -1 left)
 var leg_phase := Leg.INACTIVE
 var _leg_t := 0.0
 var _leg_side := 0.0
@@ -863,6 +868,8 @@ func _update_leg_dangle(dt: float) -> void:
 	_leg_w = clampf(sp.x, 0.0, 1.0)
 	_leg_wv = sp.y
 	_leg_out = _leg_side * _leg_w
+	if force_dangle != 0.0:
+		_leg_out = force_dangle
 
 ## One step of a damped spring towards `target`: returns (position, velocity).
 static func _spring(x: float, v: float, target: float, w: float, zeta: float, dt: float) -> Vector2:
@@ -881,7 +888,7 @@ func _target_pitch_extra(hips: int) -> float:
 	var l_arm := (_g[d["fore"]].origin - _g[d["arm"]].origin).length() + (_g[d["hand"]].origin - _g[d["fore"]].origin).length()
 	var grip := _sk(GRIP_IN.lerp(GRIP_OUT, 0.48))
 	# Tucked: shoulders down near the bars (elbows bent in); braking: arms near straight, braced.
-	var want := l_arm * (0.86 + _post("reach") - 0.07 * _crouch - 0.13 * _tuck + 0.07 * _situp - 0.08 * wheelie01) + 0.035   # wrist a few cm behind the grip centre
+	var want := l_arm * (0.835 + _post("reach") - 0.085 * _crouch - 0.13 * _tuck + 0.07 * _situp - 0.08 * wheelie01) + 0.035   # wrist a few cm behind the grip centre
 	var hp := _g[hips].origin
 	var sh := _g[d["arm"]].origin
 	# Chest, upper chest and neck: they must stay a body-thickness above the tank / seat, so the
@@ -1136,9 +1143,9 @@ func _pose_leg(side: float) -> void:
 	var dangle := maxf(_leg_out * side, 0.0)
 	if dangle > 0.0:
 		var e := dangle * dangle * (3.0 - 2.0 * dangle)
-		var free_f := (Vector3(0, 0, 1) * 0.75 + Vector3.DOWN * 0.45 + out * 0.35).normalized()
+		var free_f := (Vector3(0, 0, 1) * 0.6 + Vector3.DOWN * 0.55 + out * 0.45).normalized()
 		want_f = want_f.lerp(free_f, e).normalized()
-		var ankle_free := peg + out * 0.33 + Vector3(0, 0, 1) * 0.24 + Vector3.UP * 0.04
+		var ankle_free := peg + out * 0.4 + Vector3(0, 0, 1) * 0.17 - Vector3.UP * 0.03
 		ankle = ankle.lerp(ankle_free, e)
 		pole = pole.lerp((out * 1.0 + Vector3(0, 0, 1) * 0.6 + Vector3.UP * 0.3).normalized(), e).normalized()
 	# Standstill: the left foot comes off the peg onto the road, slightly forward.
@@ -1167,12 +1174,40 @@ func _pose_leg(side: float) -> void:
 	var spk := _spring(ko.x, ko.y, need_k, w_k, 1.0, _frame_dt)
 	_knee_out[side] = spk
 	_two_bone(up_leg, leg, foot, ankle, (pole + out * 0.4 * maxf(spk.x, 0.0)).normalized())
+	_knee_hinge(up_leg, leg, foot)
 	_move(foot, ankle - _g[foot].origin)
 	var cur_f := _toe_pt(sd) - _g[foot].origin
 	_orient(foot, cur_f, Vector3(-1, 0, 0), want_f, Vector3(-1, 0, 0))
 	# Toes flat-ish on the peg rather than pointing down.
 	if sd["toe"] >= 0 and sd["toe_end"] >= 0:
 		_aim(sd["toe"], sd["toe_end"], _g[sd["toe"]].origin + (Vector3(0, 0, 1) + out * 0.1).normalized() * 0.1)
+
+## Knee as a hinge: roll the thigh and the shin about their own axes so the kneecap faces straight
+## out of the bend (towards where the knee points). The two-bone solver only aims bones, which
+## leaves their roll arbitrary: the shin could twist against the thigh, pinching the knee into a
+## point and turning the calf sideways. Only the bones themselves roll (positions don't change).
+func _knee_hinge(up_leg: int, leg: int, foot: int) -> void:
+	if not _knee_front_local.has(up_leg):
+		return
+	var hip := _g[up_leg].origin
+	var knee := _g[leg].origin
+	var ank := _g[foot].origin
+	var line := (ank - hip).normalized()
+	var k_out := (knee - hip) - line * (knee - hip).dot(line)
+	if k_out.length() < 0.01:
+		return                    # nearly straight: no defined bend plane
+	k_out = k_out.normalized()
+	for pair in [[up_leg, knee - hip], [leg, ank - knee]]:
+		var b: int = pair[0]
+		var ax: Vector3 = (pair[1] as Vector3).normalized()
+		var want := (k_out - ax * k_out.dot(ax)).normalized()
+		var cur: Vector3 = _g[b].basis * (_knee_front_local[b] as Vector3)
+		cur = cur - ax * cur.dot(ax)
+		if cur.length() < 1e-4:
+			continue
+		cur = cur.normalized()
+		var ang := atan2(cur.cross(want).dot(ax), cur.dot(want))
+		_g[b].basis = Basis(ax, ang) * _g[b].basis
 
 var _elbow_out := {}           # side -> (value, velocity): eased extra elbow swing for tank clearance
 var _knee_out := {}
