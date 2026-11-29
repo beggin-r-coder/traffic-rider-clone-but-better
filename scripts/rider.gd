@@ -531,6 +531,8 @@ func _update_fp_camera(t: Transform3D, dt: float) -> void:
 	var surge := clampf(_acc_s, -11.0, 9.0)
 	target_head += Vector3(0, -0.0015 * maxf(-surge, 0.0), 0.004 * surge)
 	_head_offset = _head_offset.lerp(target_head, 1.0 - exp(-5.5 * dt))
+	if model:
+		model.fp_cam_local = _head_offset
 	var cam_lean := lerpf(lean, vis_lean, 0.5)      # feel some of the chassis sway, not all of it
 	var origin := t * (Basis(Vector3.BACK, -cam_lean) * _head_offset)
 	# Head stays more upright than the bike (riders counter the lean with their neck), lagging it

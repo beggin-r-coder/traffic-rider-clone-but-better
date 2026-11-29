@@ -75,6 +75,35 @@ func run(dir: String) -> void:
 			print("[posenum] chain", line)
 		get_tree().quit()
 		return
+	if Game.has_flag("armseq"):
+		# Accelerate 15 -> 80 m/s with throttle, then a lean left/right: report per-frame elbow /
+		# wrist movement (both arms) to catch snapping.
+		var worst := {1.0: 0.0, -1.0: 0.0}
+		var prev := {}
+		var jumps := 0
+		for f in 600:
+			var t := f / 60.0
+			rider.throttle = 1.0 if t < 6.0 else 0.4
+			rider.brake = 0.0
+			rider.speed = minf(15.0 + t * 12.0, 80.0)
+			rider.accel = 6.0 if t < 6.0 else 0.0
+			rider.lean = 0.0 if t < 6.0 else sin((t - 6.0) * 1.6) * 0.5
+			rider.steer = 0.0 if t < 6.0 else cos((t - 6.0) * 1.6) * 0.6
+			rider.update_pose(1.0 / 60.0)
+			for side: float in [1.0, -1.0]:
+				var sd: Dictionary = rider._side[side]
+				var el: Vector3 = rider.skel.get_bone_global_pose(sd["fore"]).origin
+				if prev.has(side):
+					var st: float = el.distance_to(prev[side])
+					worst[side] = maxf(worst[side], st)
+					if st > 0.012:
+						jumps += 1
+						if jumps < 12:
+							print("[armseq] jump side=%+d t=%.2f step=%.3f m speed=%.0f tuck=%.2f eo=%s hang=%.2f upper=%.2f lift=%.3f sh=%s" % [side, t, st, rider.speed, rider._tuck, rider._elbow_out.get(side), rider._hang, rider._upper, rider._torso_lift.x, rider.skel.get_bone_global_pose(sd["arm"]).origin.snapped(Vector3.ONE*0.001)])
+				prev[side] = el
+		print("[armseq] max elbow step per frame: right %.4f m, left %.4f m, frames with jumps: %d" % [worst[1.0], worst[-1.0], jumps])
+		get_tree().quit()
+		return
 	if Game.has_flag("brakeseq"):
 		# Brake press and release: report the per-frame movement of the right fingertip and wrist.
 		rider.speed = 30.0
@@ -143,7 +172,7 @@ func run(dir: String) -> void:
 				var sd: Dictionary = rider._side[side]
 				arms = minf(arms, rider._arm_clearance(sd["arm"], sd["fore"], sd["hand"]))
 				legs = minf(legs, rider._leg_clearance(sd["upleg"], sd["leg"]))
-			print("[clear] %s %-7s torso=%+.3f arms=%+.3f legs=%+.3f" % [bike.def["id"], st, torso, arms, legs])
+			print("[clear] %s %-7s torso=%+.3f arms=%+.3f legs=%+.3f lift=%.2f elbow_out=%.2f/%.2f" % [bike.def["id"], st, torso, arms, legs, rider._torso_lift.x, (rider._elbow_out.get(1.0, Vector2.ZERO) as Vector2).x, (rider._elbow_out.get(-1.0, Vector2.ZERO) as Vector2).x])
 		get_tree().quit()
 		return
 	if Game.has_flag("crashpose"):
@@ -266,6 +295,9 @@ func run(dir: String) -> void:
 		if not only.is_empty() and not "fp" in only:
 			continue
 		rider.set_first_person(true)
+		rider.fp_cam_local = rider.fp_camera_position()
+		for i in 20:
+			rider.update_pose(1.0 / 30.0)
 		for variant in [[rider.fp_camera_position(), -11.0, "a"]]:
 			var eye: Vector3 = bike.lean_node.global_transform * variant[0]
 			cam.fov = 62.0
