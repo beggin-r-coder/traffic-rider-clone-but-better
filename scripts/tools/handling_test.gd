@@ -8,6 +8,7 @@ var failures := 0
 
 func _ready() -> void:
 	road = Road.new()
+	road.force_straight = true
 	add_child(road)
 	road.setup(1, false, false)
 	_run.call_deferred()

@@ -70,6 +70,13 @@ state from the animation side.
   skin weights merged, UV seams kept, normals smoothed across seams. Per-part finishes from a
   baked vertex-colour mask (`shaders/rider_suit.gdshader`): clear-coated helmet, satin leather,
   duller gloves. `--nosmooth` uses the original mesh.
+- **Road:** sweepers with 150-280 m eased entries/exits (curvature smoothstepped, no kinks),
+  radius 900 -> 380 m with distance, more S-bends, shorter straights. `Road.force_straight` for tests.
+- **Tyre smoke:** lit particles with a baked 8x8 billowing-puff flipbook
+  (`tools/gen_smoke_flipbook.py` -> `assets/fx/smoke_flipbook.png`); grows, rotates, fades,
+  left behind in world space.
+- **Exhaust flames:** `shaders/exhaust_flame.gdshader` on three crossed planes (turbulent noise,
+  blue core -> white/yellow -> orange tips), burst envelope per pop, orange light on big pops.
 - **Natural "life" layer:** small continuous drifts (gaze, elbows, knees, seat), wind buffeting at
   speed, and occasional actions (mirror check, dash glance, elbow relax, foot re-placed on the
   peg, seat shuffle, neck stretch, knee off the tank). Seat weight shift onto the inside cheek as
@@ -95,7 +102,7 @@ In game (Settings): Handling (Assisted / Advanced / Simulation), Camera effects,
 | Test | Result |
 |---|---|
 | 0-100 / 0-200 km/h | 3.80 s / 9.08 s |
-| Top speed tucked / forced upright | 277.5 / 265.2 km/h (CdA 0.314 / 0.360) |
+| Top speed tucked / forced upright (straight test road) | 314.0 / 283.1 km/h (CdA 0.270 / 0.360) |
 | 100-0 km/h (all presets) | 39.3 m, 2.88 s, peak 1.16 g, front load 2621 N, rear 175 N, fork 50 mm |
 | Full brake at 40 deg lean, 90 km/h | 0.82 g at full lean (ellipse), Assisted stays up; Simulation 0.75 g and low-sides (front lock while leaned) |
 | NaN / inf | 0 |

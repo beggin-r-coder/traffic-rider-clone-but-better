@@ -17,6 +17,7 @@ const KEEP_BEHIND := 80.0
 const TERRAIN_W := 260.0
 
 var two_way := false
+var force_straight := false   # tests: no curves at all
 var night := false
 var lamps_on := false        # street lights lit (night or rain)
 var rng := RandomNumberGenerator.new()
@@ -57,8 +58,8 @@ func setup(seed_value: int, is_two_way: bool, is_night: bool) -> void:
 	_segs.clear()
 	_seg_end = 0.0
 	# Long straight start so the player can get going.
-	_segs.append([0.0, 500.0, 0.0, 0.0])
-	_seg_end = 500.0
+	_segs.append([0.0, 380.0, 0.0, 0.0])
+	_seg_end = 380.0
 	_pos.clear(); _yaw.clear(); _curv.clear()
 	_pos.append(Vector3.ZERO); _yaw.append(0.0); _curv.append(0.0)
 
@@ -69,29 +70,34 @@ func _extend_program(to_s: float) -> void:
 		var k_prev: float = _segs[-1][3]
 		var difficulty := clampf(_seg_end / 8000.0, 0.0, 1.0)
 		if absf(k_prev) < 1e-6:
-			# Straight -> ramp into a curve.
-			var radius := lerpf(1400.0, 520.0, difficulty) * rng.randf_range(0.8, 1.4)
+			# Straight -> a real sweeper: long, gradual entry (curvature eased in over 150-280 m, so
+			# the lean builds smoothly, never a kink), a sustained arc, and a long exit.
+			var radius := lerpf(900.0, 380.0, difficulty) * rng.randf_range(0.8, 1.35)
 			var k := (1.0 if rng.randf() < 0.5 else -1.0) / radius
-			var ramp := rng.randf_range(90.0, 160.0)
-			var hold := rng.randf_range(80.0, 320.0)
+			var ramp := rng.randf_range(150.0, 280.0)
+			var hold := rng.randf_range(120.0, 420.0)
 			_segs.append([_seg_end, _seg_end + ramp, 0.0, k]); _seg_end += ramp
 			_segs.append([_seg_end, _seg_end + hold, k, k]); _seg_end += hold
-			# Sometimes flow straight into an opposite curve (S-bend).
-			if rng.randf() < 0.35:
-				var k2 := -k * rng.randf_range(0.7, 1.2)
-				var r2 := rng.randf_range(140.0, 220.0)
-				var h2 := rng.randf_range(80.0, 240.0)
+			# Often flow straight into an opposite curve (S-bend), occasionally a second one.
+			var n_s := 0
+			while n_s < 2 and rng.randf() < (0.5 if n_s == 0 else 0.3):
+				var k2 := -k * rng.randf_range(0.75, 1.15)
+				var r2 := rng.randf_range(200.0, 320.0)
+				var h2 := rng.randf_range(100.0, 300.0)
 				_segs.append([_seg_end, _seg_end + r2, k, k2]); _seg_end += r2
 				_segs.append([_seg_end, _seg_end + h2, k2, k2]); _seg_end += h2
 				k = k2
-			var ramp_out := rng.randf_range(90.0, 160.0)
+				n_s += 1
+			var ramp_out := rng.randf_range(150.0, 260.0)
 			_segs.append([_seg_end, _seg_end + ramp_out, k, 0.0]); _seg_end += ramp_out
 		else:
-			var straight := rng.randf_range(150.0, 600.0) * lerpf(1.3, 0.7, difficulty)
+			var straight := rng.randf_range(90.0, 380.0) * lerpf(1.2, 0.75, difficulty)
 			_segs.append([_seg_end, _seg_end + straight, 0.0, 0.0]); _seg_end += straight
 
 var _seg_cursor := 0
 func curvature_at(s: float) -> float:
+	if force_straight:
+		return 0.0
 	_extend_program(s + 10.0)
 	if _seg_cursor >= _segs.size() or s < _segs[_seg_cursor][0]:
 		_seg_cursor = 0

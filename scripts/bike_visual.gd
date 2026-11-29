@@ -804,11 +804,14 @@ func set_wet_speed(v01: float) -> void:
 			top_sim.step(dt)
 
 # --- race effects: glowing brake disc, exhaust flames ---
+var _flame_light: OmniLight3D
+var _flame_dur := 0.1
+var _flame_str := 0.0
 var exhaust_tip := Vector3(0.2, 0.45, 0.85)   # bike space (leaning frame)
 var _disc_mats: Array[StandardMaterial3D] = []
 var _disc_heat := 0.0
 var _flame: MeshInstance3D
-var _flame_mat: StandardMaterial3D
+var _flame_mat: ShaderMaterial
 var _flame_t := 0.0
 
 func _find_race_parts() -> void:
@@ -849,31 +852,45 @@ func _find_race_parts() -> void:
 				mi.set_surface_override_material(si, m)
 	if have_ex:
 		exhaust_tip = Vector3(ex_box.get_center().x, ex_box.position.y + ex_box.size.y * 0.62, ex_box.end.z)
-	# Flame: an additive, camera-facing glow that flickers at the silencer outlet.
-	_flame_mat = StandardMaterial3D.new()
-	_flame_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	_flame_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	_flame_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	_flame_mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
-	_flame_mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
-	var g := Gradient.new()
-	g.set_color(0, Color(1.0, 0.95, 0.75, 1.0))
-	g.add_point(0.35, Color(1.0, 0.5, 0.1, 0.8))
-	g.set_color(g.get_point_count() - 1, Color(0.8, 0.15, 0.02, 0.0))
-	var gt := GradientTexture2D.new()
-	gt.gradient = g
-	gt.fill = GradientTexture2D.FILL_RADIAL
-	gt.fill_from = Vector2(0.5, 0.5)
-	gt.fill_to = Vector2(1.0, 0.5)
-	_flame_mat.albedo_texture = gt
+	# Flame: an animated flame shader on three crossed planes shooting out of the silencer, plus a
+	# brief orange light on the bike and road for the bigger pops.
+	_flame_mat = ShaderMaterial.new()
+	_flame_mat.shader = preload("res://shaders/exhaust_flame.gdshader")
 	_flame = MeshInstance3D.new()
-	var q := QuadMesh.new()
-	q.size = Vector2(0.16, 0.16)
-	_flame.mesh = q
+	_flame.mesh = _flame_mesh(0.55, 0.22)
 	_flame.material_override = _flame_mat
 	_flame.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_flame.visible = false
 	lean_node.add_child(_flame)
+	_flame.position = exhaust_tip
+	# Point it out of the silencer, a touch upwards.
+	_flame.basis = Basis.looking_at(-Vector3(0, 0.12, 1).normalized(), Vector3.UP)
+	if Game.quality >= 1:
+		_flame_light = OmniLight3D.new()
+		_flame_light.light_color = Color(1.0, 0.5, 0.15)
+		_flame_light.omni_range = 2.2
+		_flame_light.light_energy = 0.0
+		_flame_light.shadow_enabled = false
+		_flame_light.visible = false
+		lean_node.add_child(_flame_light)
+		_flame_light.position = exhaust_tip + Vector3(0, 0.05, 0.2)
+
+## Three planes crossed about the flame axis (local +Z = out of the pipe), length `l`, width `w`.
+static func _flame_mesh(l: float, w: float) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for k in 3:
+		var r := Basis(Vector3(0, 0, 1), PI * k / 3.0)
+		var a := r * Vector3(-w * 0.5, 0, 0)
+		var b := r * Vector3(w * 0.5, 0, 0)
+		var nrm := r * Vector3(0, 1, 0)
+		var pts := [a, b, b + Vector3(0, 0, l), a + Vector3(0, 0, l)]
+		var uvs := [Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 1)]
+		for i in [0, 1, 2, 0, 2, 3]:
+			st.set_normal(nrm)
+			st.set_uv(uvs[i])
+			st.add_vertex(pts[i])
+	return st.commit()
 
 func _rel_xform_to(n: Node3D, root: Node3D) -> Transform3D:
 	var t := Transform3D.IDENTITY
@@ -884,15 +901,17 @@ func _rel_xform_to(n: Node3D, root: Node3D) -> Transform3D:
 		cur = cur.get_parent()
 	return t
 
-## Exhaust pop: a short flame out of the silencer (after `delay` seconds).
+## Exhaust pop: a flame out of the silencer (after `delay` seconds).
 func flame(delay: float = 0.0, strength: float = 1.0) -> void:
 	if _flame == null:
 		return
 	if delay > 0.0:
 		get_tree().create_timer(delay).timeout.connect(func(): flame(0.0, strength))
 		return
-	_flame_t = 0.07 + 0.05 * strength
-	_flame.scale = Vector3.ONE * (0.8 + 0.7 * strength)
+	_flame_dur = 0.09 + 0.12 * strength
+	_flame_t = _flame_dur
+	_flame_str = maxf(strength, _flame_str if _flame_t > 0.0 else 0.0)
+	_flame_mat.set_shader_parameter("seed", randf() * 50.0)
 
 ## Brake heat 0..1 from braking hard at speed; the front disc glows past ~half.
 func update_race_fx(dt: float, brake: float, speed: float) -> void:
@@ -904,10 +923,22 @@ func update_race_fx(dt: float, brake: float, speed: float) -> void:
 		m.emission = Color(1.0, 0.25 + 0.25 * glow, 0.04)
 	if _flame:
 		_flame_t -= dt
-		_flame.visible = _flame_t > 0.0
-		if _flame.visible:
-			_flame.position = exhaust_tip + Vector3(0, 0, 0.04 + randf() * 0.03)
-			_flame_mat.albedo_color = Color(1, 1, 1, clampf(_flame_t * 12.0, 0.0, 1.0))
+		var on := _flame_t > 0.0
+		_flame.visible = on
+		if on:
+			# Burst: shoots out fast, then shrinks back into the pipe.
+			var u := 1.0 - _flame_t / _flame_dur
+			var env := smoothstep(0.0, 0.12, u) * (1.0 - smoothstep(0.45, 1.0, u))
+			var flick := 0.85 + 0.15 * sin(Time.get_ticks_msec() * 0.09)
+			_flame_mat.set_shader_parameter("intensity", env * flick * (0.55 + 0.45 * _flame_str))
+			_flame_mat.set_shader_parameter("reach", (0.45 + 0.55 * _flame_str) * (0.6 + 0.4 * env))
+			_flame.scale = Vector3.ONE * (0.75 + 0.5 * _flame_str)
+		if _flame_light:
+			var le := 0.0
+			if on and _flame_str > 0.5:
+				le = clampf(_flame_t / _flame_dur, 0.0, 1.0) * 1.6 * _flame_str
+			_flame_light.light_energy = le
+			_flame_light.visible = le > 0.01
 
 func set_brake_light(on: bool) -> void:
 	for m in _taillight_mats:

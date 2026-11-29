@@ -120,6 +120,38 @@ func run(dir: String) -> void:
 					last = ph
 		get_tree().quit()
 		return
+	if Game.has_flag("fxdemo"):
+		# Tyre smoke + exhaust flames: the bike rolls forward at 6 m/s with the rear sliding while
+		# the exhaust pops; frames from behind and from the side.
+		var fx := RaceFx.new()
+		add_child(fx)
+		var spd := 6.0
+		var shot := 0
+		for f in 150:
+			var t := f / 30.0
+			var z := -spd * t
+			bike.position = Vector3(0, 0, z)
+			rider.speed = 10.0
+			rider.update_pose(1.0 / 30.0)
+			fx.update_tyre(Vector3(0, 0.02, z + bike.wheelbase * 0.5), Vector3(0, 0, -1), Vector3.UP, 0.0 if Game.has_flag("nosmoke") else 1.0)
+			if f % 9 == 0:
+				bike.flame(0.0, 0.6 + 0.4 * float(f % 18 == 0))
+			bike.update_race_fx(1.0 / 30.0, 0.0, 10.0)
+			await get_tree().physics_frame
+			await RenderingServer.frame_post_draw
+			if f in [60, 92, 120, 145] or (Game.has_flag("nosmoke") and f in [37, 64, 82, 109]):
+				var views := [[Vector3(1.6, 1.3, 4.5), Vector3(0, 0.7, 1.0)], [Vector3(4.2, 1.0, 0.8), Vector3(0, 0.7, 1.4)]]
+				if Game.has_flag("nosmoke"):
+					views = [[bike.exhaust_tip + Vector3(1.1, 0.25, 0.9), bike.exhaust_tip + Vector3(0, 0, 0.25)], [bike.exhaust_tip + Vector3(0.4, 0.5, 1.6), bike.exhaust_tip + Vector3(0, 0, 0.2)]]
+				var v: Array = views[shot % 2]
+				cam.fov = 45.0
+				cam.global_transform = Transform3D(Basis(), (v[0] as Vector3) + Vector3(0, 0, z)).looking_at((v[1] as Vector3) + Vector3(0, 0, z), Vector3.UP)
+				await RenderingServer.frame_post_draw
+				await RenderingServer.frame_post_draw
+				get_viewport().get_texture().get_image().save_png("%s/fx_%d.png" % [dir, shot])
+				shot += 1
+		get_tree().quit()
+		return
 	if Game.has_flag("leadseq"):
 		# Turn-in: the lean target steps to 0.6 rad at t=0.3 s, back to 0 at 2.2 s; the bike follows
 		# with the game's roll dynamics. Logs when the rider's weight shift and the bike's lean reach
