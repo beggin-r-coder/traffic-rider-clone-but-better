@@ -401,10 +401,9 @@ func _rig_parts() -> void:
 	for mi in cut:
 		var src: Mesh = mi.mesh
 		var out := ArrayMesh.new()
-		var mats: Array = []
+		var mats: Array = []       # active material of each surface kept in the new mesh
 		for si in src.get_surface_count():
 			var arrays := src.surface_get_arrays(si)
-			mats.append(mi.get_surface_override_material(si) if mi.get_surface_override_material(si) else src.surface_get_material(si))
 			if cut[mi].has(si):
 				var idx: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
 				var keep := PackedInt32Array()
@@ -412,13 +411,18 @@ func _rig_parts() -> void:
 				for t in range(0, idx.size(), 3):
 					if not tri_set.has(Vector3i(idx[t], idx[t + 1], idx[t + 2])):
 						keep.append_array([idx[t], idx[t + 1], idx[t + 2]])
+				if keep.is_empty():
+					continue           # the whole surface moved to a part
 				arrays[Mesh.ARRAY_INDEX] = keep
+			mats.append(mi.get_active_material(si))
 			out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-			out.surface_set_material(si, src.surface_get_material(si))
+			out.surface_set_material(out.get_surface_count() - 1, src.surface_get_material(si))
+		if out.get_surface_count() == 0:
+			mi.visible = false
+			continue
 		mi.mesh = out
 		for si in mats.size():
-			if mi.get_surface_override_material(si) == null and mats[si] != src.surface_get_material(si):
-				mi.set_surface_override_material(si, mats[si])
+			mi.set_surface_override_material(si, mats[si] if mats[si] != out.surface_get_material(si) else null)
 	# The front wheel rides on the fork lowers; the levers on the handlebars; the rear wheel on
 	# the swingarm.
 	for n in [front_wheel]:

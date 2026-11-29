@@ -130,6 +130,7 @@ func _ready() -> void:
 	LEVER_OUT = def["lever_out"]
 	PEG = def["peg"]
 	SEAT = def["seat"]
+	life_enabled = not Game.has_flag("nolife")
 	prof = PROFILES["rpm" if String(Game.flag("rider", "biker")) == "rpm" else "biker"]
 	var avatar: Node3D = load(prof["model"]).instantiate()
 	avatar.rotation.y = PI               # avatar faces +Z; the bike faces -Z
@@ -471,6 +472,127 @@ func _knuckle(d: Dictionary) -> Vector3:
 
 # ------------------------------------------------------------------ posing
 
+# ------------------------------------------------------------------ natural "life" layer
+# Riders are never still: small continuous drifts (head, elbows, knees, seat) plus occasional
+# little actions (mirror check, glance at the dash, relaxing an elbow, re-placing a foot, a seat
+# shuffle, a neck stretch). Everything is smooth (sums of slow sines, eased envelopes) and fades
+# out when the rider is busy (hard braking, deep hang-off, crash).
+enum Act { NONE, MIRROR, DASH, ELBOW, FOOT, SHUFFLE, STRETCH, KNEE }
+var life_enabled := true
+var _rng := RandomNumberGenerator.new()
+var _ph := PackedFloat32Array()
+var _act := Act.NONE
+var _act_t := 0.0
+var _act_dur := 1.0
+var _act_side := 1.0
+var _act_cd := 2.5
+var _calm := 1.0
+var _seat := 0.0           # seat weight shift (buttocks) toward the inside, a little bouncy
+var _seat_v := 0.0
+var _lean_rate := 0.0
+var _lean_prev := 0.0
+var _life_head := Vector3.ZERO     # (pitch, yaw, roll) degrees
+var _life_elbow := {1.0: Vector2.ZERO, -1.0: Vector2.ZERO}   # (out, down) pole offsets
+var _life_knee := {1.0: 0.0, -1.0: 0.0}                      # knee opening offset
+var _life_foot := {1.0: Vector3.ZERO, -1.0: Vector3.ZERO}    # ankle offset (skeleton space)
+var _life_hip := Vector3.ZERO
+
+## Smooth pseudo-noise in about [-1, 1] for channel ch at base frequency f (Hz-ish).
+func _n(ch: int, f: float) -> float:
+	if _ph.is_empty():
+		_rng.randomize()
+		for i in 32:
+			_ph.append(_rng.randf() * TAU)
+	var p := _ph[ch % 32]
+	var w := _t * f * TAU
+	return sin(w + p) * 0.5 + sin(w * 1.73 + p * 2.1) * 0.3 + sin(w * 2.91 + p * 3.7) * 0.2
+
+## Eased envelope of the current action (0 -> 1 -> 0 over its duration).
+func _act_w() -> float:
+	if _act == Act.NONE:
+		return 0.0
+	var u := clampf(_act_t / _act_dur, 0.0, 1.0)
+	return smoothstep(0.0, 0.25, u) * (1.0 - smoothstep(0.65, 1.0, u))
+
+func _update_life(dt: float) -> void:
+	var busy := maxf(maxf(_situp, absf(_leg_out)), smoothstep(0.35, 0.8, absf(_hang)))
+	_calm = lerpf(_calm, 0.0 if busy > 0.3 or not life_enabled else 1.0, 1.0 - exp(-3.0 * dt))
+	# Seat weight shift: the buttocks slide/roll toward the inside as soon as the bike starts to
+	# tip, overshoot a touch and settle (under-damped). A quick roll-rate kick makes it lead.
+	_lean_rate = lerpf(_lean_rate, (lean - _lean_prev) / maxf(dt, 1e-4), 1.0 - exp(-8.0 * dt))
+	_lean_prev = lean
+	var seat_t := clampf(lean / 0.45, -1.0, 1.0) + clampf(_lean_rate * 0.05, -0.12, 0.12)
+	var ss := _spring(_seat, _seat_v, seat_t, 3.2, 0.72, dt)
+	_seat = clampf(ss.x, -1.4, 1.4)
+	_seat_v = ss.y
+	# Pick a new little action now and then.
+	if _act != Act.NONE:
+		_act_t += dt
+		if _act_t >= _act_dur:
+			_act = Act.NONE
+			_act_cd = _rng.randf_range(2.0, 5.5)
+	else:
+		_act_cd -= dt
+		if _act_cd <= 0.0 and _calm > 0.7 and life_enabled:
+			var pool := [Act.MIRROR, Act.DASH, Act.STRETCH]
+			if speed > 4.0:
+				pool += [Act.ELBOW, Act.ELBOW, Act.FOOT, Act.SHUFFLE, Act.KNEE]
+			if _tuck > 0.5:
+				pool = [Act.MIRROR, Act.ELBOW, Act.FOOT, Act.KNEE]
+			_act = pool[_rng.randi() % pool.size()]
+			_act_side = 1.0 if _rng.randf() < 0.5 else -1.0
+			_act_t = 0.0
+			_act_dur = {Act.MIRROR: 0.9, Act.DASH: 0.75, Act.ELBOW: 1.5, Act.FOOT: 0.85,
+				Act.SHUFFLE: 1.0, Act.STRETCH: 1.4, Act.KNEE: 1.6}[_act] * _rng.randf_range(0.85, 1.2)
+			if _act == Act.FOOT and speed < 1.5:
+				_act_side = 1.0   # left foot is on the road at a stop
+	var aw := _act_w() * _calm
+	var c := _calm
+	var wind := smoothstep(20.0, 55.0, speed)
+	# Head: slow wandering gaze + wind buffet at speed + actions.
+	var hp := _n(0, 0.23) * 2.0 * c + _n(1, 5.5) * 0.6 * wind
+	var hy := _n(2, 0.17) * 4.0 * c + _n(3, 4.7) * 0.5 * wind
+	var hr := _n(4, 0.21) * 1.5 * c + _n(5, 6.1) * 0.6 * wind
+	if _act == Act.MIRROR:
+		hy += 15.0 * _act_side * aw
+		hr += 4.0 * _act_side * aw
+		hp += 4.0 * aw
+	elif _act == Act.DASH:
+		hp += 11.0 * aw
+	elif _act == Act.STRETCH:
+		hr += 11.0 * _act_side * aw
+		hy += 4.0 * _act_side * aw
+	_life_head = Vector3(hp, hy, hr)
+	# Elbows: drift in/out independently, flutter in the wind at speed.
+	for side: float in [1.0, -1.0]:
+		var ch := 6 if side > 0.0 else 9
+		var eo := _n(ch, 0.19) * 0.12 * c + _n(ch + 1, 6.5) * 0.05 * wind
+		var ed := _n(ch + 2, 0.15) * 0.08 * c
+		if _act == Act.ELBOW and side == _act_side:
+			eo += 0.35 * aw
+			ed += 0.25 * aw
+		if _act == Act.STRETCH and side == _act_side:
+			ed -= 0.15 * aw
+		_life_elbow[side] = Vector2(eo, ed)
+		# Knees: drift open/closed against the tank; the wind pulls a loose knee at speed.
+		var kc := 12 if side > 0.0 else 14
+		var ko := _n(kc, 0.13) * 0.12 * c + _n(kc + 1, 4.0) * 0.04 * wind
+		if _act == Act.KNEE and side == _act_side:
+			ko += 0.45 * aw
+		_life_knee[side] = ko
+		# Foot: lifted off the peg, slid back and set down again.
+		var fo := Vector3.ZERO
+		if _act == Act.FOOT and side == _act_side:
+			var u := clampf(_act_t / _act_dur, 0.0, 1.0)
+			fo = Vector3(0, 0.035 * sin(u * PI), -0.02 * sin(u * PI)) * c
+		_life_foot[side] = fo
+	# Hips: settle side to side a little; seat shuffle lifts and slides back.
+	var hip := Vector3(_n(16, 0.11) * 0.006 * c, 0, _n(17, 0.09) * 0.005 * c)
+	if _act == Act.SHUFFLE:
+		var u := clampf(_act_t / _act_dur, 0.0, 1.0)
+		hip += Vector3(0.008 * _act_side * sin(u * PI), 0.018 * sin(u * PI), -0.018 * smoothstep(0.2, 0.6, u) * (1.0 - smoothstep(0.7, 1.0, u)))
+	_life_hip = hip
+
 func update_pose(dt: float) -> void:
 	if frozen or skel == null:
 		return
@@ -520,6 +642,7 @@ func update_pose(dt: float) -> void:
 	var situp_t := clampf((brake - 0.3) / 0.5, 0.0, 1.0) * clampf(speed / 15.0, 0.0, 1.0) if _brake_hold > 0.15 else 0.0
 	_situp = lerpf(_situp, situp_t, 1.0 - exp(-3.4 * dt))
 	_update_leg_dangle(dt)
+	_update_life(dt)
 	# Shoulder check: a quick glance to the side when starting a lane change on a straight.
 	_glance_cd = maxf(_glance_cd - dt, 0.0)
 	if _glance_t <= 0.0 and _glance_cd <= 0.0 and speed > 12.0 and absf(steer) > 0.45 and absf(turn_ahead) < 0.2 and absf(lean) < 0.2:
@@ -556,6 +679,8 @@ func update_pose(dt: float) -> void:
 	# Road texture through the seat: a small, irregular bob growing with speed.
 	var sp01 := clampf(speed / 50.0, 0.0, 1.0)
 	hip_target.y += (sin(_t * 5.1) * 0.6 + sin(_t * 8.3 + 1.1) * 0.4) * 0.002 * sp01
+	# Buttocks slide onto the inside cheek as the bike tips (bouncy seat spring) + life drift.
+	hip_target += Vector3(-_seat * 0.012, -absf(_seat) * 0.006, 0) + _life_hip
 	_move(hips, hip_target - _g[hips].origin)
 	var base_pitch := deg_to_rad(42.0 + _post("crouch") + 5.0 * _crouch + 8.0 * _tuck + 10.0 * wheelie01)
 	_rot(hips, Vector3.RIGHT, base_pitch, _g[hips].origin)
@@ -572,7 +697,10 @@ func update_pose(dt: float) -> void:
 	_rot(hips, Vector3.RIGHT, _pitch_extra, _g[hips].origin)
 	# Pelvis tilts with the hang-off (square to the bike: no pivoting round the tank); the upper body
 	# leans in with every lean, so head and shoulders go to the inside even with the seat centred.
-	_rot(hips, fwd, deg_to_rad(_hang * 12.0), _g[hips].origin)
+	_rot(hips, fwd, deg_to_rad(_hang * 12.0 + _seat * 3.5), _g[hips].origin)
+	# Pelvis turns a little toward the inside (inside knee opens), shoulders stay square to the bars.
+	_rot(hips, up, deg_to_rad(-_seat * 3.5), _g[hips].origin)
+	_rot(spine[1], up, deg_to_rad(_seat * 3.5 + _n(18, 0.12) * 1.5 * _calm), _g[spine[1]].origin)
 	_rot(spine[1], fwd, deg_to_rad(_upper * 9.0 + _hang * 8.0), _g[spine[1]].origin)
 	_rot(spine[2], fwd, deg_to_rad(_upper * 6.0 + _hang * 5.0), _g[spine[2]].origin)
 	_keep_torso_clear(spine)
@@ -590,6 +718,11 @@ func update_pose(dt: float) -> void:
 	_rot(head, fwd, deg_to_rad(-_upper * 8.0 - _hang * 10.0), _g[head].origin)
 	# Tucked: chin down to the tank, eyes lifted to see over the screen.
 	_rot(head, Vector3.RIGHT, deg_to_rad(-10.0 * _tuck), _g[head].origin)
+	# Life: wandering gaze, mirror / dash glances, neck stretch, wind buffet (neck takes a share).
+	_rot(neck, up, deg_to_rad(_life_head.y * 0.35), _g[neck].origin)
+	_rot(head, up, deg_to_rad(_life_head.y * 0.65), _g[head].origin)
+	_rot(head, Vector3.RIGHT, deg_to_rad(_life_head.x), _g[head].origin)
+	_rot(head, fwd, deg_to_rad(-_life_head.z), _g[head].origin)
 
 	# --- arms + hands ---
 	for side: float in [1.0, -1.0]:
@@ -801,6 +934,8 @@ func _pose_arm(side: float) -> void:
 	# Elbows out beside the tank (not down onto it), a little lower when tucked; in a lean the inside
 	# elbow drops and opens, the outside arm reaches across a little (elbow slightly in).
 	var pole := (out * (0.95 + _post("elbow_out") + 0.3 * maxf(in_arm, 0.0) * hg_a - 0.12 * maxf(-in_arm, 0.0) * hg_a) + Vector3.DOWN * (0.5 + 0.15 * _tuck + 0.2 * maxf(in_arm, 0.0) * hg_a) + Vector3(0, 0, -0.3)).normalized()
+	var le: Vector2 = _life_elbow[side]
+	pole = (pole + out * le.x + Vector3.DOWN * le.y).normalized()
 	_two_bone(arm, fore, hand, wrist_target, pole)
 	# Straighten the wrist: real riders keep the hand roughly in line with the forearm. Blend the
 	# hand direction towards the forearm's line (while still reaching over the grip) and re-solve.
@@ -960,11 +1095,14 @@ func _pose_leg(side: float) -> void:
 	var ankle := ball - want_f * ball_len + Vector3.UP * 0.02
 	# Inside knee opens out towards the asphalt when hanging off.
 	var hg := clampf(absf(_hang), 0.0, 1.0)
-	var knee_out := -0.08 + inside * (hg * 1.1 + smoothstep(0.5, 1.0, hg) * 0.9) - (1.0 - inside) * hg * 0.35
+	var knee_out := -0.08 + float(_life_knee[side]) * (1.0 - hg) + inside * (hg * 1.1 + smoothstep(0.5, 1.0, hg) * 0.9) - (1.0 - inside) * hg * 0.35
 	# Inside foot pivots out on the peg as the knee opens.
 	if inside > 0.0:
 		want_f = (want_f + out * 0.35 * hg).normalized()
 		ankle += out * 0.03 * hg
+	ankle += _life_foot[side]
+	if (_life_foot[side] as Vector3).y > 0.0:
+		want_f = (want_f + Vector3.UP * 4.0 * (_life_foot[side] as Vector3).y).normalized()
 	var pole := (Vector3(0, 0, 1) * 0.95 + out * knee_out + Vector3.UP * 0.25 - Vector3.UP * inside * absf(_hang) * 0.4).normalized()
 	# Braking into a bend: inside foot off the peg, leg swung out and forward, toe pointing down.
 	var dangle := maxf(_leg_out * side, 0.0)

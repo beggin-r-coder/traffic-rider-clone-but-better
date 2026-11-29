@@ -56,6 +56,11 @@ state from the animation side.
   rider-style frequency; cancels on brake release, corner-direction change or deep lean.
 - **Rider clearance:** baked bodywork maps; torso lean search rejects poses inside the tank;
   elbows/knees use a continuous bisection + spring (no snapping).
+- **Natural "life" layer:** small continuous drifts (gaze, elbows, knees, seat), wind buffeting at
+  speed, and occasional actions (mirror check, dash glance, elbow relax, foot re-placed on the
+  peg, seat shuffle, neck stretch, knee off the tank). Seat weight shift onto the inside cheek as
+  the bike tips (under-damped spring). Fades out under hard braking, deep hang-off and leg dangle.
+  `--nolife` disables it.
 - **First person arms:** forearms aimed at a point just outside the bottom screen corners so the
   sleeve never shows its open end.
 
