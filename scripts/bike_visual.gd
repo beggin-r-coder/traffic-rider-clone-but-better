@@ -868,7 +868,7 @@ func _find_race_parts() -> void:
 	if Game.quality >= 1:
 		_flame_light = OmniLight3D.new()
 		_flame_light.light_color = Color(1.0, 0.5, 0.15)
-		_flame_light.omni_range = 2.2
+		_flame_light.omni_range = 1.5
 		_flame_light.light_energy = 0.0
 		_flame_light.shadow_enabled = false
 		_flame_light.visible = false
@@ -936,7 +936,7 @@ func update_race_fx(dt: float, brake: float, speed: float) -> void:
 		if _flame_light:
 			var le := 0.0
 			if on and _flame_str > 0.5:
-				le = clampf(_flame_t / _flame_dur, 0.0, 1.0) * 1.6 * _flame_str
+				le = clampf(_flame_t / _flame_dur, 0.0, 1.0) * 0.7 * _flame_str
 			_flame_light.light_energy = le
 			_flame_light.visible = le > 0.01
 
