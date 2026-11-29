@@ -728,7 +728,7 @@ func update_pose(dt: float) -> void:
 	# --- pelvis on the seat, tilted forward; hang off the inside in corners ---
 	# Off the inside of the seat when hanging off; slid back for the tuck; shoved forward against the
 	# tank by braking, pressed back by acceleration.
-	var hip_target := _sk(SEAT) + up * float(prof["seat_lift"]) + Vector3(-_hang * 0.15, -absf(_hang) * 0.025, 0)
+	var hip_target := _sk(SEAT) + up * float(prof["seat_lift"]) + Vector3(-_hang * 0.19, -absf(_hang) * 0.03, 0)
 	hip_target += Vector3(0, -0.01 * _tuck, -0.05 * _tuck)
 	hip_target += Vector3(0, 0, 0.004 * maxf(-_surge, 0.0) - 0.002 * maxf(_surge, 0.0))
 	# Road texture through the seat: a small, irregular bob growing with speed.
@@ -757,7 +757,7 @@ func update_pose(dt: float) -> void:
 	_rot(hips, up, deg_to_rad(-_seat * 3.5), _g[hips].origin)
 	_rot(spine[1], up, deg_to_rad(_seat * 3.5 + _n(18, 0.12) * 1.5 * _calm), _g[spine[1]].origin)
 	_rot(spine[0], fwd, deg_to_rad(_upper * 4.0), _g[spine[0]].origin)
-	_rot(spine[1], fwd, deg_to_rad(_upper * 11.0 + _hang * 8.0), _g[spine[1]].origin)
+	_rot(spine[1], fwd, deg_to_rad(_upper * 11.0 + _hang * 10.0), _g[spine[1]].origin)
 	_rot(spine[2], fwd, deg_to_rad(_upper * 7.0 + _hang * 5.0), _g[spine[2]].origin)
 	# Chest turns slightly to face the corner: inside shoulder back and down, outside shoulder forward
 	# over the tank.
@@ -1164,7 +1164,7 @@ func _pose_leg(side: float) -> void:
 	var ankle := ball - want_f * ball_len + Vector3.UP * 0.02
 	# Inside knee opens out towards the asphalt when hanging off.
 	var hg := clampf(absf(_hang), 0.0, 1.0)
-	var knee_out := -0.08 + float(_life_knee[side]) * (1.0 - hg) + inside * (hg * 1.1 + smoothstep(0.5, 1.0, hg) * 0.9) - (1.0 - inside) * hg * 0.35
+	var knee_out := -0.08 + float(_life_knee[side]) * (1.0 - hg) + inside * (hg * 0.85 + smoothstep(0.5, 1.0, hg) * 0.65) - (1.0 - inside) * hg * 0.05
 	# Inside foot pivots out on the peg as the knee opens.
 	if inside > 0.0:
 		want_f = (want_f + out * 0.35 * hg).normalized()

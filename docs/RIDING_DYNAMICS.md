@@ -69,7 +69,9 @@ state from the animation side.
   `scenes/rider_smooth_bake.tscn` to `assets/rider2/smooth_Biker.res`): 8.8k -> 35k triangles,
   skin weights merged, UV seams kept, normals smoothed across seams. Per-part finishes from a
   baked vertex-colour mask (`shaders/rider_suit.gdshader`): clear-coated helmet, satin leather,
-  duller gloves. `--nosmooth` uses the original mesh.
+  duller gloves. `--nosmooth` uses the original mesh. The bake also widens the knee and elbow
+  weight blends (Laplacian smoothing of the child-bone share near the joint), so deep bends are
+  round instead of pointed.
 - **Road:** sweepers with 150-280 m eased entries/exits (curvature smoothstepped, no kinks),
   radius 900 -> 380 m with distance, more S-bends, shorter straights. `Road.force_straight` for tests.
 - **Tyre smoke:** lit particles with a baked 8x8 billowing-puff flipbook
