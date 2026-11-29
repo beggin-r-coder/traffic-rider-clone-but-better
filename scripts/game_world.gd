@@ -680,8 +680,9 @@ func quit_to_menu() -> void:
 	get_tree().change_scene_to_file("res://scenes/main_menu.tscn")
 
 func _unhandled_input(e: InputEvent) -> void:
-	if false:
-		pass
+	if e is InputEventKey and e.pressed and not e.echo and (e as InputEventKey).keycode == KEY_F3:
+		Game.debug_overlay = not Game.debug_overlay
+		Game.save()
 	elif e.is_action_pressed("pause") and state == State.RIDING:
 		hud.toggle_pause()
 

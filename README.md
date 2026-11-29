@@ -214,6 +214,15 @@ Test flags: `--cash=N`, `--paint=N`, `--bike=r1|h2|zx6r`, `--menu --garage --sho
 | Pause | II button | Esc / P |
 
 
+## Riding dynamics
+
+Force-based longitudinal model with front/rear load transfer, a friction ellipse per tyre
+(braking, drive and cornering share grip), ABS / traction control by handling preset
+(Assisted / Advanced / Simulation), drag area that follows the rider's tuck, load-driven
+suspension, hang-off moving the combined centre of mass, a leg-dangle phase machine, and a
+telemetry overlay (Settings -> Debug telemetry, or F3). Full record, tests and limitations:
+[docs/RIDING_DYNAMICS.md](docs/RIDING_DYNAMICS.md). Tuning: `config/riding_default.tres`.
+
 ## Race feel
 
 The rider and bike behave like a racing game, not a static model:
@@ -351,6 +360,8 @@ Pass after `--` on the command line (read via `OS.get_cmdline_user_args()`):
 | `--photo` | close 3/4 camera riding alongside the bike (for screenshots) |
 | `--posetest=DIR` | (with `res://scenes/pose_test.tscn`) render rider pose review images (`--views=a,b --states=cruise,brake` to limit) |
 | `--helmet` | turn on the helmet view |
+| `--handlingtest` | scripted handling tests (acceleration, top speed, braking, braking leaned) with measured results |
+| `--handling=0\|1\|2` `--telemetry` | handling preset; show the telemetry overlay |
 | `--chase-height=M` `--chase-forward=M` | chase camera offsets (metres) |
 | `--pauseshot=PATH` | open the pause menu and screenshot it |
 | `--camlog` | log the camera position relative to the bike in the autotest status lines |

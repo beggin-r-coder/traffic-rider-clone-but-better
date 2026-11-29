@@ -518,11 +518,7 @@ func update_pose(dt: float) -> void:
 	_brake_hold = _brake_hold + dt if brake > 0.4 else 0.0
 	var situp_t := clampf((brake - 0.3) / 0.5, 0.0, 1.0) * clampf(speed / 15.0, 0.0, 1.0) if _brake_hold > 0.15 else 0.0
 	_situp = lerpf(_situp, situp_t, 1.0 - exp(-3.4 * dt))
-	# Leg dangle: hard braking into a real bend with the bike still upright.
-	var leg_t := 0.0
-	if brake > 0.6 and _brake_hold > 0.25 and speed > 25.0 and absf(turn_ahead) > 0.5 and absf(lean) < 0.25:
-		leg_t = signf(turn_ahead)
-	_leg_out = move_toward(_leg_out, leg_t, dt * (2.2 if leg_t != 0.0 else 1.8))
+	_update_leg_dangle(dt)
 	# Shoulder check: a quick glance to the side when starting a lane change on a straight.
 	_glance_cd = maxf(_glance_cd - dt, 0.0)
 	if _glance_t <= 0.0 and _glance_cd <= 0.0 and speed > 12.0 and absf(steer) > 0.45 and absf(turn_ahead) < 0.2 and absf(lean) < 0.2:
@@ -634,6 +630,84 @@ func _fp_forearm(side: float) -> void:
 	# Undo the rotation on the hand and fingers (grip unchanged).
 	_rot_basis(hand, r.inverse(), wrist)
 	_g[hand].basis = hand_b
+
+# ------------------------------------------------------------------ leg dangle phase machine
+# Heavy braking into a real bend: the inside foot leaves the peg, the leg swings down/out and
+# forward, holds while braking, then retracts and finds the peg as the lean builds, handing over
+# to the knee-out of the hang-off. Triggered on *measured* deceleration (not just the brake
+# button), with hysteresis, a cooldown and a rider-style frequency; cancelled when the brake is
+# released, the corner direction flips, or the bike gets deep into the lean.
+enum Leg { INACTIVE, PREPARE, RELEASE, EXTEND, HOLD, RETRACT, REACQUIRE }
+const LEG_NAMES := ["inactive", "preparing", "foot release", "extension", "hold", "retraction", "peg reacquire"]
+var leg_phase := Leg.INACTIVE
+var _leg_t := 0.0
+var _leg_side := 0.0
+var _leg_cd := 0.0
+var _leg_w := 0.0            # 0..1 dangle weight
+var _leg_wv := 0.0
+
+func leg_phase_name() -> String:
+	return LEG_NAMES[leg_phase]
+
+func _update_leg_dangle(dt: float) -> void:
+	var cfg := RidingConfig.get_config()
+	_leg_cd = maxf(_leg_cd - dt, 0.0)
+	_leg_t += dt
+	var decel := -accel
+	var corner := signf(turn_ahead) if absf(turn_ahead) > 0.45 else 0.0
+	var cancel := brake < 0.25 or (corner != 0.0 and corner != _leg_side) or absf(lean) > 0.45
+	var target := 0.0
+	match leg_phase:
+		Leg.INACTIVE:
+			if _leg_cd <= 0.0 and speed > cfg.leg_dangle_min_speed and decel > cfg.leg_dangle_min_decel and brake > 0.55 and corner != 0.0 and absf(lean) < 0.22:
+				if randf() < cfg.leg_dangle_frequency:
+					leg_phase = Leg.PREPARE
+					_leg_side = corner
+					_leg_t = 0.0
+				else:
+					_leg_cd = cfg.leg_dangle_cooldown * 0.5
+		Leg.PREPARE:                 # body starts moving inside (hang-off anticipation)
+			target = 0.08
+			if cancel:
+				leg_phase = Leg.RETRACT
+				_leg_t = 0.0
+			elif _leg_t > 0.12:
+				leg_phase = Leg.RELEASE
+				_leg_t = 0.0
+		Leg.RELEASE:                 # foot comes off the peg
+			target = 0.3
+			if _leg_t > 0.1:
+				leg_phase = Leg.EXTEND
+				_leg_t = 0.0
+		Leg.EXTEND:
+			target = 1.0
+			if cancel:
+				leg_phase = Leg.RETRACT
+				_leg_t = 0.0
+			elif _leg_t > 0.35:
+				leg_phase = Leg.HOLD
+				_leg_t = 0.0
+		Leg.HOLD:
+			target = 1.0
+			if cancel or _leg_t > 2.5:
+				leg_phase = Leg.RETRACT
+				_leg_t = 0.0
+		Leg.RETRACT:
+			target = 0.15
+			if _leg_t > 0.28:
+				leg_phase = Leg.REACQUIRE
+				_leg_t = 0.0
+		Leg.REACQUIRE:               # ball of the foot back on the peg
+			target = 0.0
+			if _leg_t > 0.15 and _leg_w < 0.03:
+				leg_phase = Leg.INACTIVE
+				_leg_cd = cfg.leg_dangle_cooldown
+	# Extension ~0.3 s, retraction ~0.25 s (critically damped).
+	var wn := 9.0 if target > _leg_w else 12.0
+	var sp := _spring(_leg_w, _leg_wv, target, wn, 1.0, dt)
+	_leg_w = clampf(sp.x, 0.0, 1.0)
+	_leg_wv = sp.y
+	_leg_out = _leg_side * _leg_w
 
 ## One step of a damped spring towards `target`: returns (position, velocity).
 static func _spring(x: float, v: float, target: float, w: float, zeta: float, dt: float) -> Vector2:

@@ -35,6 +35,8 @@ var retry_btn: Button
 var visor: ColorRect
 var speed_blur: ColorRect
 var lean_lbl: Label
+var telem_lbl: Label
+var _telem_t := 0.0
 
 func setup(w) -> void:
 	world = w
@@ -170,6 +172,16 @@ func setup(w) -> void:
 	lean_lbl.add_theme_constant_override("outline_size", 6)
 	lean_lbl.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.6))
 	root.add_child(lean_lbl)
+
+	# Riding telemetry overlay (Settings -> Debug telemetry, F3, or --telemetry).
+	telem_lbl = Label.new()
+	telem_lbl.position = Vector2(20, 140)
+	telem_lbl.add_theme_font_size_override("font_size", 15)
+	telem_lbl.add_theme_color_override("font_color", Color(0.75, 1.0, 0.8))
+	telem_lbl.add_theme_constant_override("outline_size", 4)
+	telem_lbl.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
+	telem_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(telem_lbl)
 
 	# Quick retry after a crash (no waiting for the results panel).
 	retry_btn = Button.new()
@@ -370,6 +382,12 @@ func refresh(dt: float) -> void:
 		combo_bar.position.x = -90.0 * f
 		combo_bar.color = ACCENT if f > 0.3 else RED
 	streak_lbl.text = world.active_streak()
+	telem_lbl.visible = Game.debug_overlay
+	if telem_lbl.visible:
+		_telem_t -= dt
+		if _telem_t <= 0.0:
+			_telem_t = 0.1
+			telem_lbl.text = _telemetry_text(r)
 	pedal_gas.active = r.throttle > 0.1
 	pedal_brake.active = r.brake > 0.1 and world.is_riding()
 	steer_l.active = _held("left")
@@ -399,6 +417,23 @@ func show_message(text: String, t: float) -> void:
 	msg_lbl.text = text
 	msg_lbl.modulate.a = 1.0
 	_msg_t = t
+
+func _telemetry_text(r: Rider) -> String:
+	var t: Dictionary = r.telemetry
+	if t.is_empty():
+		return ""
+	var preset: String = ["Assisted", "Advanced", "Simulation"][int(t["handling"])]
+	return "\n".join([
+		"TELEMETRY  [%s]  fps %d" % [preset, Engine.get_frames_per_second()],
+		"speed %5.1f km/h  rpm %5d  gear %d" % [t["speed_kmh"], int(t["rpm"]), t["gear"]],
+		"thr %.2f  brk %.2f (F %.2f R %.2f)  steer in %+.2f  bar %+.1f deg" % [t["throttle"], t["brake"], t["brake_front"], t["brake_rear"], t["steer_input"], t["steer_angle_deg"]],
+		"lean tgt %+5.1f  act %+5.1f  chassis %+5.1f  rate %+5.0f deg/s" % [t["lean_target_deg"], t["lean_deg"], t["chassis_lean_deg"], t["lean_rate_dps"]],
+		"acc long %+.2f g  lat %+.2f g" % [t["accel_long_g"], t["accel_lat_g"]],
+		"load F %4d N  R %4d N   susp F %+4.0f mm  R %+4.0f mm" % [int(t["fz_front_n"]), int(t["fz_rear_n"]), t["susp_front_mm"], t["susp_rear_mm"]],
+		"grip use F %.2f  R %.2f   slip F %.2f  R %.2f  %s" % [t["grip_use_front"], t["grip_use_rear"], t["slip_front"], t["slip_rear"], "FRONT LOCK" if t["front_locked"] else ""],
+		"CdA %.3f m2  surface grip %.2f  rear lift %.2f" % [t["cda_m2"], t["surface_grip"], t["rear_lift"]],
+		"rider: tuck %.2f crouch %.2f brake %.2f hang %+.2f (%+.2f m)  leg: %s  knee %s" % [t["tuck"], t["crouch"], t["brake_posture"], t["hang"], t["rider_shift_m"], t["leg_dangle"], "DOWN" if t["knee_scrape"] > 0.5 else "-"],
+	])
 
 func combo_flash() -> void:
 	combo_lbl.scale = Vector2(1.35, 1.35)

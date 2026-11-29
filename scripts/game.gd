@@ -23,6 +23,9 @@ var chase_height: float = 0.0         # chase cam: metres above the default, + =
 var chase_forward: float = 0.0        # chase cam: metres, + = closer to the bike
 var cam_fov: float = 60.0             # degrees
 var cam_pitch: float = -11.0          # degrees, negative = looking down
+var handling: int = 0                # 0 Assisted, 1 Advanced, 2 Simulation (RidingConfig presets)
+var camera_effects: float = 1.0       # 0..1 scales camera shake, FOV kicks, lean following
+var debug_overlay: bool = false       # riding telemetry overlay (F3)
 var helmet_view: bool = false     # helmet visor frame over the cockpit view
 var assist: bool = true            # steering assist: auto-lean through road curves
 var sfx_volume: float = 0.9
@@ -88,6 +91,10 @@ func _ready() -> void:
 		chase_height = float(flag("chase-height", "0"))
 	if has_flag("chase-forward"):
 		chase_forward = float(flag("chase-forward", "0"))
+	if has_flag("handling"):
+		handling = clampi(int(flag("handling", "0")), 0, 2)
+	if has_flag("telemetry"):
+		debug_overlay = true
 	if has_flag("helmet"):
 		helmet_view = true
 	if has_flag("quality"):
@@ -106,6 +113,10 @@ func _ready() -> void:
 		var baker = load("res://scripts/tools/impostor_baker.gd").new()
 		add_child(baker)
 		baker.run.call_deferred(String(flag("bake-vegetation")))
+		return
+	if has_flag("handlingtest"):
+		var ht = load("res://scripts/tools/handling_test.gd").new()
+		add_child.call_deferred(ht)
 		return
 	if has_flag("dyntest"):
 		_dyn_test.call_deferred()
@@ -178,6 +189,9 @@ func save() -> void:
 	c.set_value("settings", "button_sensitivity", button_sensitivity)
 	c.set_value("settings", "assist", assist)
 	c.set_value("settings", "helmet_view", helmet_view)
+	c.set_value("settings", "handling", handling)
+	c.set_value("settings", "camera_effects", camera_effects)
+	c.set_value("settings", "debug_overlay", debug_overlay)
 	c.set_value("settings", "sfx_volume", sfx_volume)
 	c.set_value("settings", "quality", quality)
 	c.set_value("progress", "best_scores", best_scores)
@@ -208,6 +222,9 @@ func load_save() -> void:
 	button_sensitivity = c.get_value("settings", "button_sensitivity", button_sensitivity)
 	assist = c.get_value("settings", "assist", assist)
 	helmet_view = c.get_value("settings", "helmet_view", helmet_view)
+	handling = c.get_value("settings", "handling", handling)
+	camera_effects = c.get_value("settings", "camera_effects", camera_effects)
+	debug_overlay = c.get_value("settings", "debug_overlay", debug_overlay)
 	sfx_volume = c.get_value("settings", "sfx_volume", sfx_volume)
 	quality = c.get_value("settings", "quality", quality)
 	best_scores = c.get_value("progress", "best_scores", {})

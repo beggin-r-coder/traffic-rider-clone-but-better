@@ -1,0 +1,155 @@
+# Riding dynamics: implementation record
+
+## 1. Audit (existing project)
+
+| Area | Finding | Decision |
+|---|---|---|
+| Engine | Godot 4.7.2, Mobile renderer (Vulkan), GL Compatibility fallback | kept |
+| Bike physics | Kinematic simulation in road (Frenet) coordinates in `scripts/rider.gd`: `s` along the road, `d` across, heading `psi`, speed `v`; lean dynamics with path curvature `k = g tan(lean) / v^2`; steering assist; engine with RPM and auto gearbox. No RigidBody / Jolt. Fixed 60 Hz sub-steps in `game_world.gd`. | **Extended, not replaced.** The endless procedural highway, traffic, scoring and autopilot all work in road coordinates. A Jolt rigid-body bike would replace every working system for a different kind of game. Instead the longitudinal side is now force based (tyres, loads, aero) and the visual chassis is driven by those forces. |
+| Rider | Fully procedural IK on a 32-bone rig (`scripts/rider_model.gd`), no AnimationTree or clips. Bodywork clearance maps per bike. | extended |
+| Bike models | R1 (glTF), H2 + ZX-6R (FBX). Wheels split into spinning pivots, brake/clutch levers cut out and pivoting. Handlebars, forks, swingarm, shock are **merged** into the body meshes (R1/H2) or not rigged (ZX-6R has a separate handlebar mesh only). | see limitations |
+| Camera | Cockpit (bike framing, not head-locked) and follow chase camera in `rider.gd` | extended |
+| Input | Tilt / touch buttons / keyboard via `hud.gd`; throttle/brake ramps | kept |
+
+## 2. Architecture
+
+Data flow per physics step (60 Hz, fixed): input -> `Rider.simulate()`:
+1. `_engine()`: RPM / gear, then `_tyres_and_forces()` (loads, tyre ellipses, drive, brakes, aero) -> `accel`, `v`.
+2. `_steering()`: lean controller (eased lean command, damped roll spring with roll-rate and
+   roll-acceleration limits) -> `lean`, path `curvature`.
+
+Per render frame: `Rider.update_visuals()`:
+1. Rider model pose (`RiderModel.update_pose`) from the inputs and the physics state (speed, accel,
+   lean, road curvature ahead).
+2. Suspension spring-dampers driven by the axle loads -> chassis pitch / heave, wheel travel.
+3. Chassis lean = combined lean - hang-off offset; visual sway spring.
+4. Telemetry snapshot (`Rider.telemetry`), consumed by the HUD overlay and tests.
+5. Cameras.
+
+The rider feeds back into physics through two defined channels: the **tuck weight -> drag area**
+and the **hang-off shift -> chassis lean** (combined centre of mass). Nothing else writes physics
+state from the animation side.
+
+### Key models
+
+- **Load transfer:** `Fz_front = m g f0 - m a h / L`, `Fz_rear = m g (1 - f0) + m a h / L`
+  (`a` = longitudinal accel, smoothed 40 ms; `h` = `com_height`; `L` = measured wheelbase).
+  Applied once (no extra artificial pitch on top).
+- **Tyres:** lateral force split by load; each tyre's longitudinal force is limited by a friction
+  ellipse `Fx_max = mu Fz sqrt(1 - (Fy / mu Fz)^2)` with progressive saturation (`slip_softness`).
+  Grip usage and slip indicators per tyre. Locked front slides at 0.8 mu.
+- **Brakes:** command split front/rear (`brake_front_share`); rear also carries engine braking.
+  Assisted/Advanced: ABS and traction control (lerp towards just under the limit by preset
+  strength). Assisted: rear-lift mitigation (decel capped at the tip-over point
+  `g (1 - f0) L / h`). Simulation: no assists; a locked front while leaned, or exceeding the
+  grip ellipse, crashes (low-side).
+- **Aero:** `F = 0.5 rho CdA v^2`, CdA blended upright -> crouch -> tuck from the rider pose.
+- **Suspension:** per axle `x'' = w^2 (x_target - x) - 2 zeta w x'`, `w = sqrt(k / m_axle)`,
+  `x_target = (Fz - Fz_static) / k` + road texture; front wheel rises into the fender, chassis
+  pitches by the travel difference over the wheelbase. Stoppie only when the rear load reaches 0.
+- **Hang-off:** chassis lean offset `atan(m_rider * shift / (m_total * h))` (~3-4 deg at full
+  hang-off).
+- **Countersteer:** handlebar angle estimate = kinematic `atan(L k)` + a term opposite to roll
+  acceleration at speed (telemetry; see limitations for visuals).
+- **Leg dangle:** phase machine (inactive, preparing, foot release, extension, hold, retraction,
+  peg reacquire) on measured deceleration, speed, corner ahead and lean; hysteresis, cooldown,
+  rider-style frequency; cancels on brake release, corner-direction change or deep lean.
+- **Rider clearance:** baked bodywork maps; torso lean search rejects poses inside the tank;
+  elbows/knees use a continuous bisection + spring (no snapping).
+- **First person arms:** forearms aimed at a point just outside the bottom screen corners so the
+  sleeve never shows its open end.
+
+## 3. Tuning
+
+`res://config/riding_default.tres` (`RidingConfig`, editable in the inspector): rider mass, CoM
+height and front share, air density, CdA upright/crouch/tuck, tyre mu front/rear, wet grip,
+slip softness, brake split, suspension rates/damping/travel, hang-off shift, tuck entry, leg-dangle
+speed/decel/cooldown/frequency, knee-scrape height, handling preset, camera effects.
+Per bike (`scripts/bike_defs.gd`): mass, power, CdA scale, gearing, redline, lean limit, handling,
+contact points, posture.
+In game (Settings): Handling (Assisted / Advanced / Simulation), Camera effects, Debug telemetry.
+
+## 4. Test results (headless, this environment)
+
+`godot --headless --path . -- --fresh --nosave --handlingtest` (R1):
+
+| Test | Result |
+|---|---|
+| 0-100 / 0-200 km/h | 3.80 s / 9.08 s |
+| Top speed tucked / forced upright | 277.5 / 265.2 km/h (CdA 0.314 / 0.360) |
+| 100-0 km/h (all presets) | 39.3 m, 2.88 s, peak 1.16 g, front load 2621 N, rear 175 N, fork 50 mm |
+| Full brake at 40 deg lean, 90 km/h | 0.82 g at full lean (ellipse), Assisted stays up; Simulation 0.75 g and low-sides (front lock while leaned) |
+| NaN / inf | 0 |
+
+Other automated checks:
+- `scenes/pose_test.tscn --armseq`: elbow step per frame during a 10 s acceleration + lean,
+  before -> after: R1 5.7 -> 1.4 cm, H2 5.8 -> 0.6 cm, ZX-6R 6.9 -> 0.5 cm; jump frames 23-52 -> 0-1.
+- `--clearance`: torso/arms/legs vs bodywork in 7 states per bike: all within ~2 cm of the surface
+  or outside; corrective torso lift 0 (was up to 0.9 rad).
+- `--legtest`: full dangle sequence and early-release cancellation (phase log).
+- `--brakeseq`: max fingertip step during a brake press 0.7-1.5 cm (was 6.6-8 cm).
+- Frame-rate independence: autotest at 30 / 60 / 120 fps: position at 10 s within 2 m, speed
+  within 2 km/h.
+- Autotest rides (all bikes, day/night/rain): no script errors.
+
+Not measured here: real-device performance (the sandbox renders on a software rasteriser; the
+Vulkan mobile renderer could not run in it). Profile on a phone.
+
+## 5. Manual test guide
+
+Turn on **Settings -> Debug telemetry** (or F3 / `--telemetry`).
+- **Tuck:** hold the throttle on a straight above ~120 km/h: `tuck` rises to ~1 after ~0.5 s,
+  CdA drops to ~0.27, top speed goes up.
+- **Braking posture / load transfer:** brake hard from 150 km/h: `brake` posture rises, `load F`
+  climbs to ~2600 N, `R` falls, front suspension compresses ~50 mm.
+- **Leg dangle:** brake hard (>0.55) above 90 km/h with a bend coming: `leg:` cycles through the
+  phases; release the brake early to see it cancel.
+- **Hang-off / knee:** lean past ~25 deg: `hang` rises, `chassis` lean is a few degrees less than
+  `act`; past ~45 deg the knee touches down (`knee DOWN`, sparks).
+- **Grip sharing:** brake while leaned: `grip use F` approaches 1. In Simulation, braking hard at
+  deep lean locks the front and crashes.
+- **Chicanes:** rapid left-right: lean, hang and head transition smoothly through neutral.
+
+## 6. Status
+
+| Feature | Status |
+|---|---|
+| Progressive, speed-dependent lean; equilibrium lean from lateral demand | complete (existing controller, tuned) |
+| Countersteer | partial: modelled in the handlebar-angle estimate (telemetry); no handlebar mesh rotation (see below) |
+| Tyre grip ellipse, progressive saturation, lock, traction/ABS assists | complete (longitudinal force model; lateral grip as a limit + crash in Simulation) |
+| Load transfer, front/rear loads | complete |
+| Suspension front/rear, load driven, road input | complete for chassis + wheel travel; fork tubes / swingarm / shock not separately animated (assets) |
+| Aero drag from tuck | complete |
+| Engine torque curve, gears, engine braking, shift cut | existing, now force based |
+| Wheelie | disabled by request (`Rider.WHEELIES_ENABLED`); stoppie from rear load |
+| Rider tuck / brake posture / hang-off / knee / head / chicane transitions | complete (springs, staggered, interruptible) |
+| Leg dangle phase machine | complete |
+| Hand IK on grips, levers, finger wrap | complete; hands do not follow handlebar rotation (bars don't rotate) |
+| Foot IK on pegs, foot-down at stop, gear toe flick | complete; rear-brake foot movement not animated (no rear brake input) |
+| Knee scrape from real knee position | complete |
+| Hang-off -> chassis lean (combined CoM) | complete |
+| Telemetry snapshot + debug overlay | complete (text overlay; no 3D force-vector visualisation yet) |
+| Handling presets | complete (same physics, assist strength) |
+| Camera effects scaling | complete |
+| Crash: preserves pose/velocity, rider thrown with flailing/limp pose, reset | existing |
+| Rigid-body / Jolt bike, airborne physics, kerbs | not applicable to this kinematic highway game (no kerbs/jumps on the road) |
+| Opponent riders / animation LOD | not applicable (traffic only) |
+
+## 7. Asset limitations (Blender work needed for full mechanical animation)
+
+- **R1 / H2:** handlebars, top yoke, fork tubes, swingarm and rear shock are merged into body
+  meshes. To animate steering and suspension parts: separate the handlebar assembly (pivot on the
+  steering-head axis), fork lowers (slide along the fork axis), swingarm (pivot at the swingarm
+  bolt), shock body/shaft; export with origins at those pivots.
+- **ZX-6R:** handlebar is a separate mesh ("Steering Wheel") but its origin is not on the steering
+  axis; forks/swingarm are separate but not pivoted. Re-origin in Blender.
+- **Rider rig:** mitten hands (two finger bones), no toe bones; elbow bracing and finger detail are
+  limited to what the rig has.
+
+## 8. Next steps
+
+1. Separate steering/suspension parts (section 7) and drive them from `steer_angle`,
+   `susp_front`, `susp_rear` (code hooks exist).
+2. Rear brake as a separate input (touch control) for trail-braking with the rear.
+3. Profile on a real Android device; drop clearance bisection iterations (7 -> 4) if needed.
+4. 3D debug drawing of loads/forces (the telemetry already carries the values).

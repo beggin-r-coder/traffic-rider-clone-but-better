@@ -308,6 +308,11 @@ func set_front_compression(m: float) -> void:
 	if front_wheel:
 		front_wheel.position = front_hub + Vector3(0, clampf(m, -0.02, 0.07), 0)
 
+## Rear suspension travel (m): the chassis lowers onto the shock, the rear wheel stays on the road.
+func set_rear_compression(m: float) -> void:
+	if rear_wheel:
+		rear_wheel.position = rear_hub + Vector3(0, clampf(m, -0.03, 0.07), 0)
+
 ## Lean (roll) in radians, positive = lean right.
 func set_lean(angle: float) -> void:
 	lean_node.rotation.z = -angle

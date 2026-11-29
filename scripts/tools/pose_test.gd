@@ -75,6 +75,27 @@ func run(dir: String) -> void:
 			print("[posenum] chain", line)
 		get_tree().quit()
 		return
+	if Game.has_flag("legtest"):
+		# Heavy braking from 130 km/h into a left bend, lean building after 1.2 s; then a case where
+		# the brake is released early (cancellation). Prints phase changes and the dangle weight.
+		for case in ["full", "cancel"]:
+			rider.leg_phase = RiderModel.Leg.INACTIVE
+			rider._leg_cd = 0.0
+			var last := ""
+			for f in 240:
+				var t := f / 60.0
+				rider.speed = maxf(36.0 - t * 9.0, 5.0)
+				rider.brake = 1.0 if (t < 1.4 and (case == "full" or t < 0.55)) else 0.0
+				rider.accel = -9.0 if rider.brake > 0.5 else 0.0
+				rider.turn_ahead = -0.8
+				rider.lean = -clampf((t - 1.2) * 0.8, 0.0, 0.7)
+				rider.update_pose(1.0 / 60.0)
+				var ph: String = rider.leg_phase_name()
+				if ph != last:
+					print("[legtest] %s t=%.2f phase=%s weight=%.2f" % [case, t, ph, rider._leg_w])
+					last = ph
+		get_tree().quit()
+		return
 	if Game.has_flag("armseq"):
 		# Accelerate 15 -> 80 m/s with throttle, then a lean left/right: report per-frame elbow /
 		# wrist movement (both arms) to catch snapping.

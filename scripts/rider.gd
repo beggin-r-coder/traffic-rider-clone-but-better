@@ -103,6 +103,8 @@ var _thrown_ground := 0.0
 func _ready() -> void:
 	if def.is_empty():
 		def = BikeDefs.current()
+	cfg = RidingConfig.get_config().duplicate()
+	cfg.handling = Game.handling
 	MASS = def["mass"]
 	POWER = def["power"]
 	CDA = def["cda"]
@@ -238,15 +240,7 @@ func _engine(dt: float) -> void:
 	var x := clampf(rpm / REDLINE, 0.0, 1.0)
 	var power_curve := 0.32 + 0.68 * smoothstep(0.18, 0.88, x) - 0.15 * smoothstep(0.96, 1.02, x)
 	var thr := throttle if shift_timer <= 0.0 else throttle * 0.15
-	var traction := cos(lean) * 0.9 + 0.1
-	var a_drive := thr * minf(POWER * power_mult * power_curve / (MASS * maxf(v, 4.0)), 8.8 * traction * grip)
-	if gear == 1 and v < 14.0:
-		a_drive = thr * 8.8 * traction
-	var a_drag := 0.5 * 1.2 * CDA * v * v / MASS + 0.18
-	var a_engine_brake := (1.0 - throttle) * (0.6 + 0.08 * (7 - gear)) if v > 1.0 else 0.0
-	var a_brake := brake * 10.5 * brake_mult * grip * (cos(lean) * 0.75 + 0.25)
-	var a_grade := -G * road.grade_at(s)
-	accel = a_drive - a_drag - a_engine_brake - a_brake + a_grade
+	_tyres_and_forces(dt, thr, power_curve)
 	v = maxf(v + accel * dt, 0.0)
 	# Power wheelie.
 	# Triggered by snapping the throttle open (rolled off, then wide open within 0.35 s); held up
@@ -259,13 +253,126 @@ func _engine(dt: float) -> void:
 		_wheelie_on = false
 	var w_target := 0.0
 	if _wheelie_on and shift_timer <= 0.0:
-		w_target = WHEELIE_MAX * clampf(a_drive / 7.5, 0.0, 1.0) * clampf((28.0 - v) / 6.0, 0.25, 1.0) * clampf((v - 1.5) / 3.0, 0.0, 1.0)
+		w_target = WHEELIE_MAX * clampf(engine_force / (MASS * 7.5), 0.0, 1.0) * clampf((28.0 - v) / 6.0, 0.25, 1.0) * clampf((v - 1.5) / 3.0, 0.0, 1.0)
 	if w_target > wheelie_angle:
 		wheelie_angle = move_toward(wheelie_angle, w_target, 0.55 * dt)
 	else:
 		wheelie_angle = move_toward(wheelie_angle, w_target, (2.2 if brake > 0.1 else 1.1) * dt)
 	# Visual wheelie/pitch from acceleration.
 	wheelie = lerpf(wheelie, clampf(accel / 9.0, -1.0, 1.0), 1.0 - exp(-6.0 * dt))
+
+# ------------------------------------------------------------------ tyres, loads, forces
+# Longitudinal dynamics from forces: engine drive at the rear tyre, front/rear brakes, engine
+# braking, aero drag (drag area follows the rider's tuck), rolling resistance and grade. Axle
+# loads include longitudinal load transfer (dFz = m a h / L). Each tyre has a friction ellipse
+# shared between its lateral (cornering) and longitudinal force, with progressive saturation.
+var cfg: RidingConfig
+var fz_front := 0.0          # N
+var fz_rear := 0.0
+var use_front := 0.0         # combined grip usage 0..1+ (1 = at the limit)
+var use_rear := 0.0
+var slip_front := 0.0        # longitudinal slip indicator 0..1 (1 = locked / spinning)
+var slip_rear := 0.0
+var lat_accel := 0.0         # m/s^2
+var cda_now := 0.29
+var front_locked := false
+var rear_lift := 0.0         # 0..1 rear wheel unloading beyond zero load (stoppie tendency)
+var _acc_lt := 0.0           # smoothed longitudinal accel used for load transfer
+var engine_force := 0.0
+var brake_force := 0.0
+
+## Progressive tyre saturation: linear up to (1 - soft) of the limit, then easing towards it.
+static func _sat(req: float, limit: float, soft: float) -> float:
+	if limit <= 0.0:
+		return 0.0
+	var x := req / limit
+	var k := 1.0 - soft
+	if x <= k:
+		return req
+	return limit * (1.0 - soft * exp(-(x - k) / maxf(soft, 1e-3)))
+
+## Longitudinal force available at a tyre with load fz carrying lateral force fy (friction ellipse).
+static func _ellipse(mu: float, fz: float, fy: float) -> float:
+	var fmax := mu * fz
+	if fmax <= 1.0:
+		return 0.0
+	var r := clampf(absf(fy) / fmax, 0.0, 1.0)
+	return fmax * sqrt(1.0 - r * r)
+
+func _tyres_and_forces(dt: float, thr: float, power_curve: float) -> void:
+	if cfg == null:
+		cfg = RidingConfig.get_config()
+	var m := MASS
+	var wb := maxf(bike.wheelbase if bike else 1.4, 1.0)
+	var h := cfg.com_height
+	var assist := cfg.assist_strength()
+	var mu_scale := grip * (1.0 if grip >= 0.99 else 1.0)
+	# --- loads with longitudinal transfer ---
+	_acc_lt = lerpf(_acc_lt, accel, 1.0 - exp(-25.0 * dt))
+	var dfz := m * _acc_lt * h / wb            # + when accelerating (to the rear)
+	var w := m * G
+	var fz_f_raw := w * cfg.com_front_fraction - dfz
+	var fz_r_raw := w * (1.0 - cfg.com_front_fraction) + dfz
+	fz_front = maxf(fz_f_raw, 0.0)
+	fz_rear = maxf(fz_r_raw, 0.0)
+	rear_lift = clampf(-fz_r_raw / (w * 0.15), 0.0, 1.0)
+	# --- lateral demand split by load ---
+	lat_accel = v * v * curvature
+	var fy_tot := m * lat_accel
+	var fz_sum := maxf(fz_front + fz_rear, 1.0)
+	var fy_f := fy_tot * fz_front / fz_sum
+	var fy_r := fy_tot * fz_rear / fz_sum
+	var mu_f := cfg.mu_front * mu_scale
+	var mu_r := cfg.mu_rear * mu_scale
+	var fx_f_max := _ellipse(mu_f, fz_front, fy_f)
+	var fx_r_max := _ellipse(mu_r, fz_rear, fy_r)
+	# --- requested forces ---
+	var f_engine := thr * POWER * power_mult * power_curve / maxf(v, 4.0)
+	if gear == 1 and v < 14.0:
+		f_engine = thr * m * 9.5          # clutch-slip launch, limited by the tyre below
+	var f_eb := (1.0 - throttle) * m * (0.6 + 0.08 * (7 - gear)) if v > 1.0 else 0.0
+	var f_brake := brake * m * 11.5 * brake_mult
+	var bf := f_brake * cfg.brake_front_share
+	var br := f_brake * (1.0 - cfg.brake_front_share) + f_eb
+	# Rear: drive and braking share the rear tyre.
+	var rear_req := f_engine - br
+	var soft := cfg.slip_softness
+	# Traction control (assists): keep wheelspin below the limit.
+	if rear_req > 0.0 and assist > 0.0:
+		rear_req = minf(rear_req, lerpf(rear_req, fx_r_max * 0.98, assist))
+	var rear_force := signf(rear_req) * _sat(absf(rear_req), fx_r_max, soft)
+	slip_rear = clampf((absf(rear_req) / maxf(fx_r_max, 1.0) - 0.9) / 0.4, 0.0, 1.0)
+	# Front brake: ABS (assists) holds it just under the limit; without, it can lock (slides with
+	# less friction, and a locked front while leaned washes out).
+	if assist > 0.0:
+		bf = minf(bf, lerpf(bf, fx_f_max * 0.97, assist))
+	var front_force := _sat(bf, fx_f_max, soft)
+	front_locked = bf > fx_f_max * 1.08 and v > 3.0
+	if front_locked:
+		front_force = fx_f_max * 0.8
+	slip_front = clampf((bf / maxf(fx_f_max, 1.0) - 0.9) / 0.4, 0.0, 1.0)
+	use_front = sqrt(pow(fy_f / maxf(mu_f * fz_front, 1.0), 2.0) + pow(front_force / maxf(mu_f * fz_front, 1.0), 2.0))
+	use_rear = sqrt(pow(fy_r / maxf(mu_r * fz_rear, 1.0), 2.0) + pow(rear_force / maxf(mu_r * fz_rear, 1.0), 2.0))
+	# --- aero: drag area follows the rider's posture (upright -> crouch -> full tuck) ---
+	var tuck: float = model._tuck if model else 0.0
+	var crouch: float = model._crouch if model else 0.5
+	cda_now = lerpf(lerpf(cfg.cda_upright, cfg.cda_crouch, crouch), cfg.cda_tuck, tuck) * (CDA / 0.29)
+	var f_drag := 0.5 * cfg.air_density * cda_now * v * v
+	var f_roll := m * 0.18
+	engine_force = maxf(rear_force, 0.0)
+	brake_force = front_force + maxf(-rear_force, 0.0)
+	var f_net := rear_force - front_force - f_drag - f_roll
+	if v <= 0.05 and f_net < 0.0:
+		f_net = 0.0
+	accel = f_net / m - G * road.grade_at(s)
+	# Assisted: rear-lift mitigation (no stoppie) by capping deceleration at the tip-over point.
+	var tip := -G * (1.0 - cfg.com_front_fraction) * wb / h
+	if assist > 0.5 and accel < tip:
+		accel = tip
+	# Simulation: a locked front tyre while leaned, or exceeding the lateral limit, crashes.
+	if assist < 0.1 and not is_crashed and v > 8.0:
+		if (front_locked and absf(lean) > 0.25) or use_front > 1.35 or use_rear > 1.45:
+			crash("lowside")
 
 func _steering(dt: float, k_road: float) -> void:
 	var vv := maxf(v, 0.5)
@@ -415,48 +522,39 @@ func update_visuals(dt: float) -> void:
 		_update_crash_camera(dt)
 		return
 	var t := bike_transform()
-	# Squat under acceleration (about the rear contact patch).
-	var pitch := maxf(wheelie, 0.0) * 0.02
-	t.basis = t.basis * Basis(Vector3.RIGHT, pitch)
-	# Suspension: braking compresses the forks (nose down, pivoting about the rear contact patch)
-	# while the front wheel stays on the road, i.e. the wheel rises into the fender. Only at the
-	# very limit from high speed does the rear go light and lift a little (pivot at the front).
-	var dive_t := deg_to_rad(2.0) * clampf(brake * 1.2, 0.0, 1.0) * clampf(v / 12.0, 0.0, 1.0)
-	dive_t -= deg_to_rad(0.6) * clampf(throttle, 0.0, 1.0) * clampf(accel / 6.0, 0.0, 1.0)  # fork extends on the gas
-	_dive = lerpf(_dive, dive_t, 1.0 - exp(-(6.0 if dive_t > _dive else 3.5) * dt))
-	var st_t := 0.0
-	if brake > 0.97 and v > 40.0:
-		st_t = deg_to_rad(1.1) * clampf((v - 40.0) / 20.0, 0.0, 1.0)
-	stoppie = lerpf(stoppie, st_t, 1.0 - exp(-(4.0 if st_t > stoppie else 6.0) * dt))
-	# Backing it in: only braking really hard into a real bend with the bike still upright.
+	_update_suspension(dt)
+	# Stoppie: only when braking has unloaded the rear completely (Simulation; the assists cap
+	# deceleration at the tip-over point). Pitch about the front contact patch.
+	var st_t := deg_to_rad(4.0) * rear_lift
+	stoppie = lerpf(stoppie, st_t, 1.0 - exp(-(5.0 if st_t > stoppie else 7.0) * dt))
+	# Rear stepping out: a sliding / locked rear (over its grip under braking or drive), or a
+	# light rear under very hard braking into a bend.
 	var turn: float = model.turn_ahead if model else 0.0
 	var sl_t := 0.0
-	if brake > 0.92 and v > 30.0 and absf(turn) > 0.6 and absf(lean) < 0.3:
-		sl_t = -signf(turn) * deg_to_rad(3.5)
+	if slip_rear > 0.2 and v > 12.0:
+		sl_t = -signf(curvature + turn * 0.001) * deg_to_rad(5.0) * slip_rear
+	elif brake > 0.92 and v > 30.0 and absf(turn) > 0.6 and absf(lean) < 0.3 and fz_rear < MASS * G * 0.12:
+		sl_t = -signf(turn) * deg_to_rad(3.0)
 	rear_slide = lerpf(rear_slide, sl_t, 1.0 - exp(-2.5 * dt))
 	var rear := Vector3(0, 0, bike.wheelbase * 0.5)
 	var front := Vector3(0, 0, -bike.wheelbase * 0.5)
-	# Chassis micro-motion from the road surface: small heave and pitch growing with speed.
-	var sp01 := clampf(v / 60.0, 0.0, 1.0)
-	var heave := (sin(_cam_t * 4.3) * 0.6 + sin(_cam_t * 7.1 + 0.8) * 0.4) * 0.0025 * sp01
-	var bob := (sin(_cam_t * 3.7 + 2.0) * 0.6 + sin(_cam_t * 6.1) * 0.4) * deg_to_rad(0.15) * sp01
-	t.origin += t.basis.y * heave
-	t.basis = t.basis * Basis(Vector3.RIGHT, bob)
+	# Suspension: the chassis follows the fork / shock travel (pitch = travel difference over the
+	# wheelbase, heave = rear travel); the wheels stay on the road (the front wheel rides up into
+	# the fender, the rear wheel up towards the tail).
+	var pitch := (susp_front - susp_rear) / bike.wheelbase
+	var pb := Basis(Vector3.RIGHT, -pitch)
+	t = t * Transform3D(pb, rear - pb * rear)
+	t.origin -= t.basis.y * susp_rear
 	var t_cam := t
-	if absf(_dive) > 0.0002:
-		var db := Basis(Vector3.RIGHT, -_dive)
-		t = t * Transform3D(db, rear - db * rear)
-		t_cam = t
-	bike.set_front_compression(bike.wheelbase * sin(_dive))
+	bike.set_front_compression(susp_front)
+	bike.set_rear_compression(susp_rear)
 	if stoppie > 0.0005 or absf(rear_slide) > 0.0005:
 		var sb := Basis(Vector3.UP, rear_slide) * Basis(Vector3.RIGHT, -stoppie)
 		t = t * Transform3D(sb, front - sb * front)
 		var cb := Basis(Vector3.RIGHT, -stoppie * 0.7)
 		t_cam = t_cam * Transform3D(cb, front - cb * front)
 	# Tyre smoke / skid marks when the rear slides or the brakes are at the limit at speed.
-	tyre_fx = clampf(absf(rear_slide) / deg_to_rad(5.0), 0.0, 1.0)
-	if brake > 0.95 and v > 25.0:
-		tyre_fx = maxf(tyre_fx, 0.4)
+	tyre_fx = maxf(clampf(absf(rear_slide) / deg_to_rad(5.0), 0.0, 1.0), maxf(slip_rear, slip_front * 0.8))
 	if fx == null and get_parent():
 		fx = RaceFx.new()
 		get_parent().add_child(fx)
@@ -472,7 +570,13 @@ func update_visuals(dt: float) -> void:
 		var wc := Basis(Vector3.RIGHT, wheelie_angle * 0.6)
 		t_cam = t_cam * Transform3D(wc, rear - wc * rear)
 	bike.global_transform = t
-	bike.set_lean(_update_vis_lean(dt))
+	# Rider hang-off moves the combined centre of mass inside: for the same cornering demand
+	# (combined lean) the chassis leans less: offset = atan(m_rider * shift / (m_total * h)).
+	var shift: float = (model._hang if model else 0.0) * (cfg.hangoff_shift if cfg else 0.15)
+	var off := atan((cfg.rider_mass if cfg else 80.0) * shift / (MASS * (cfg.com_height if cfg else 0.62)))
+	chassis_lean = _update_vis_lean(dt) - off
+	bike.set_lean(chassis_lean)
+	_update_telemetry(dt)
 	bike.roll(v * dt)
 	bike.set_brake_light(brake > 0.1)
 	if bike.dash:
@@ -537,23 +641,24 @@ func _update_fp_camera(t: Transform3D, dt: float) -> void:
 	var origin := t * (Basis(Vector3.BACK, -cam_lean) * _head_offset)
 	# Head stays more upright than the bike (riders counter the lean with their neck), lagging it
 	# slightly so leaning in feels like your body is doing it.
-	_cam_roll = lerpf(_cam_roll, -lean * 0.42, 1.0 - exp(-5.0 * dt))
+	_cam_roll = lerpf(_cam_roll, -lean * 0.42 * lerpf(0.6, 1.0, Game.camera_effects), 1.0 - exp(-5.0 * dt))
 	# A slight look along the road's curve only (capped), so the road ahead stays in view.
 	var look_yaw := clampf(-curvature * clampf(v, 0.0, 60.0) * 0.12, -0.05, 0.05)
 	var look_pitch := deg_to_rad(Game.cam_pitch) + surge * 0.0055 + _shift_kick * 0.022
 	var b := t.basis * Basis(Vector3.UP, look_yaw) * Basis(Vector3.BACK, _cam_roll) * Basis(Vector3.RIGHT, look_pitch)
 	# Vibration: road rumble growing with speed, a fine engine buzz growing with revs.
 	var r01 := clampf(rpm / REDLINE, 0.0, 1.0)
-	var vib := 0.0012 + 0.0045 * clampf(v / 80.0, 0.0, 1.0) + _cam_shake * 0.02
+	var cfx := Game.camera_effects
+	var vib := (0.0012 + 0.0045 * clampf(v / 80.0, 0.0, 1.0) + _cam_shake * 0.02) * cfx
 	var sh := _shake_vec(vib)
-	var buzz := 0.0012 * r01 * r01 * (1.0 if throttle > 0.2 else 0.5)
+	var buzz := 0.0012 * r01 * r01 * (1.0 if throttle > 0.2 else 0.5) * cfx
 	sh += Vector3(sin(_cam_t * 211.0), sin(_cam_t * 263.0 + 0.7), 0.0) * buzz
 	origin += b.x * sh.x + b.y * sh.y
 	camera.global_transform = Transform3D(b.orthonormalized(), origin)
 	# Speed FOV (a little extra past 220 km/h), a dip on upshifts, a punch on near misses.
 	var target_fov := Game.cam_fov + 16.0 * clampf((v - 15.0) / 70.0, 0.0, 1.0) + 5.0 * clampf((v - 61.0) / 25.0, 0.0, 1.0)
 	_fov = lerpf(_fov, target_fov, 1.0 - exp(-3.0 * dt))
-	camera.fov = _fov - _shift_kick * 1.5 + _fov_kick
+	camera.fov = _fov + (-_shift_kick * 1.5 + _fov_kick) * cfx
 
 # --- knee down ---
 var knee_scrape := 0.0      # 0..1, for the scrape sound
@@ -648,6 +753,74 @@ func _update_vis_lean(dt: float) -> float:
 
 var _stand := 0.0
 
+# --- suspension (spring-damper per axle, driven by the axle loads) ---
+var susp_front := 0.0     # m compression (+ = compressed beyond static sag)
+var susp_rear := 0.0
+var _susp_fv := 0.0
+var _susp_rv := 0.0
+var _road_t := 0.0
+
+func _update_suspension(dt: float) -> void:
+	if cfg == null:
+		cfg = RidingConfig.get_config()
+	var w := MASS * G
+	var f_static := w * cfg.com_front_fraction
+	var r_static := w * (1.0 - cfg.com_front_fraction)
+	# Road texture as a displacement input (small, speed dependent, slightly different per wheel).
+	_road_t += dt * v
+	var bump_f := (sin(_road_t * 1.7) * 0.6 + sin(_road_t * 4.3 + 1.0) * 0.3) * 0.0025 * clampf(v / 30.0, 0.0, 1.0)
+	var bump_r := (sin((_road_t - bike.wheelbase) * 1.7) * 0.6 + sin((_road_t - bike.wheelbase) * 4.3 + 1.0) * 0.3) * 0.0025 * clampf(v / 30.0, 0.0, 1.0)
+	var tf := clampf((fz_front - f_static) / cfg.front_rate, -0.03, cfg.front_travel) + bump_f
+	var tr := clampf((fz_rear - r_static) / cfg.rear_rate, -0.03, cfg.rear_travel) + bump_r
+	var mf := MASS * cfg.com_front_fraction
+	var mr := MASS * (1.0 - cfg.com_front_fraction)
+	var wf := sqrt(cfg.front_rate / mf)
+	var wr := sqrt(cfg.rear_rate / mr)
+	var steps := maxi(1, ceili(dt / 0.005))
+	var h := dt / steps
+	for i in steps:
+		_susp_fv += (wf * wf * (tf - susp_front) - 2.0 * cfg.front_damping * wf * _susp_fv) * h
+		susp_front += _susp_fv * h
+		_susp_rv += (wr * wr * (tr - susp_rear) - 2.0 * cfg.rear_damping * wr * _susp_rv) * h
+		susp_rear += _susp_rv * h
+	susp_front = clampf(susp_front, -0.04, cfg.front_travel)
+	susp_rear = clampf(susp_rear, -0.04, cfg.rear_travel)
+
+# --- telemetry: one coherent snapshot per frame, read by HUD debug overlay, audio, tests ---
+var telemetry := {}
+var chassis_lean := 0.0       # rad, drawn chassis roll (combined lean minus hang-off offset)
+var steer_angle := 0.0        # rad, estimated handlebar angle (kinematic + countersteer)
+var _prev_lean_rate_t := 0.0
+
+func _update_telemetry(dt: float) -> void:
+	var wb: float = bike.wheelbase if bike else 1.4
+	# Handlebar angle: kinematic term (wheelbase x curvature) at low speed; at speed a brief
+	# opposite input initiates roll (countersteer), proportional to roll acceleration.
+	var roll_acc := (lean_rate - _prev_lean_rate_t) / maxf(dt, 1e-4)
+	_prev_lean_rate_t = lean_rate
+	var kin := atan(wb * curvature)
+	var cs := -roll_acc * 0.012 * clampf(v / 20.0, 0.0, 1.0) / maxf(v / 15.0, 1.0)
+	steer_angle = lerpf(steer_angle, clampf(kin + cs, -0.6, 0.6), 1.0 - exp(-20.0 * dt))
+	var m: RiderModel = model
+	telemetry = {
+		"speed_ms": v, "speed_kmh": kmh(), "throttle": throttle, "brake": brake,
+		"brake_front": brake * (cfg.brake_front_share if cfg else 0.72), "brake_rear": brake * (1.0 - (cfg.brake_front_share if cfg else 0.72)),
+		"steer_input": steer, "steer_angle_deg": rad_to_deg(steer_angle),
+		"lean_target_deg": rad_to_deg(_lean_cmd), "lean_deg": rad_to_deg(lean), "chassis_lean_deg": rad_to_deg(chassis_lean),
+		"lean_rate_dps": rad_to_deg(lean_rate),
+		"accel_long_g": accel / G, "accel_lat_g": lat_accel / G,
+		"rpm": rpm, "gear": gear, "engine_force_n": engine_force, "brake_force_n": brake_force,
+		"fz_front_n": fz_front, "fz_rear_n": fz_rear,
+		"grip_use_front": use_front, "grip_use_rear": use_rear,
+		"slip_front": slip_front, "slip_rear": slip_rear, "front_locked": front_locked, "rear_lift": rear_lift,
+		"susp_front_mm": susp_front * 1000.0, "susp_rear_mm": susp_rear * 1000.0,
+		"cda_m2": cda_now, "surface_grip": grip, "crashed": is_crashed,
+		"tuck": m._tuck if m else 0.0, "crouch": m._crouch if m else 0.0, "brake_posture": m._situp if m else 0.0,
+		"hang": m._hang if m else 0.0, "leg_dangle": m.leg_phase_name() if m else "-",
+		"knee_scrape": knee_scrape, "rider_shift_m": (m._hang if m else 0.0) * (cfg.hangoff_shift if cfg else 0.15),
+		"handling": cfg.handling if cfg else 0,
+	}
+
 ## FOV punch (degrees) for near misses.
 func kick_fov(deg: float) -> void:
 	_fov_kick = maxf(_fov_kick, deg)
@@ -677,10 +850,10 @@ func _update_chase_camera(t: Transform3D, dt: float) -> void:
 	var eye := pivot - fwd * _chase_dist + up * maxf(0.05, 0.55 + clampf(v / 80.0, 0.0, 1.0) * 0.05 + Game.chase_height)
 	var target := pivot + fwd * 3.0 + up * 0.2
 	# A touch of roll with the lean (about 10%), smoothed.
-	_chase_roll = lerpf(_chase_roll, -lean * 0.1, 1.0 - exp(-2.2 * dt))
+	_chase_roll = lerpf(_chase_roll, -lean * 0.1 * Game.camera_effects, 1.0 - exp(-2.2 * dt))
 	var xf := Transform3D(Basis(), eye).looking_at(target, up)
 	xf.basis = xf.basis * Basis(Vector3.BACK, _chase_roll)
-	var sh := _shake_vec(_cam_shake * 0.05 + 0.0012 * clampf(v / 80.0, 0.0, 1.0))
+	var sh := _shake_vec((_cam_shake * 0.05 + 0.0012 * clampf(v / 80.0, 0.0, 1.0)) * Game.camera_effects)
 	xf.origin += xf.basis.x * sh.x + xf.basis.y * sh.y
 	camera.global_transform = xf
 	var target_fov := 56.0 + 10.0 * clampf((v - 15.0) / 70.0, 0.0, 1.0)
