@@ -17,7 +17,7 @@ func _ready() -> void:
 	# Each puff boils through the flipbook over its life, swells, turns slowly and fades; the
 	# emitter stays in world space so a trail is left behind the bike.
 	smoke = GPUParticles3D.new()
-	smoke.amount = 72 if Game.quality >= 1 else 28
+	smoke.amount = 110 if Game.quality >= 1 else 40
 	smoke.lifetime = 2.0
 	smoke.local_coords = false
 	smoke.emitting = false
@@ -38,8 +38,8 @@ func _ready() -> void:
 	pm.angle_max = 360.0
 	pm.angular_velocity_min = -25.0
 	pm.angular_velocity_max = 25.0
-	pm.scale_min = 0.55
-	pm.scale_max = 1.0
+	pm.scale_min = 0.5
+	pm.scale_max = 1.25
 	pm.anim_speed_min = 1.0
 	pm.anim_speed_max = 1.0
 	pm.anim_offset_max = 0.12
@@ -51,10 +51,10 @@ func _ready() -> void:
 	ct.curve = c
 	pm.scale_curve = ct
 	var a := Gradient.new()
-	a.set_color(0, Color(0.9, 0.9, 0.92, 0.0))
-	a.add_point(0.06, Color(0.9, 0.9, 0.92, 0.62))
-	a.add_point(0.5, Color(0.86, 0.86, 0.88, 0.32))
-	a.set_color(a.get_point_count() - 1, Color(0.82, 0.82, 0.85, 0.0))
+	a.set_color(0, Color(0.8, 0.8, 0.82, 0.0))
+	a.add_point(0.06, Color(0.8, 0.8, 0.82, 0.5))
+	a.add_point(0.5, Color(0.78, 0.78, 0.8, 0.26))
+	a.set_color(a.get_point_count() - 1, Color(0.75, 0.75, 0.78, 0.0))
 	var at := GradientTexture1D.new()
 	at.gradient = a
 	pm.color_ramp = at
@@ -73,6 +73,8 @@ func _ready() -> void:
 	m.albedo_texture = preload("res://assets/fx/smoke_flipbook.png")
 	m.roughness = 1.0
 	m.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+	m.proximity_fade_enabled = true
+	m.proximity_fade_distance = 0.5
 	m.backlight_enabled = true
 	m.backlight = Color(0.35, 0.35, 0.35)
 	q.material = m

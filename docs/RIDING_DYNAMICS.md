@@ -74,11 +74,13 @@ state from the animation side.
   round instead of pointed.
 - **Road:** sweepers with 150-280 m eased entries/exits (curvature smoothstepped, no kinks),
   radius 900 -> 380 m with distance, more S-bends, shorter straights. `Road.force_straight` for tests.
-- **Tyre smoke:** lit particles with a baked 8x8 billowing-puff flipbook
+- **Tyre smoke:** lit, soft (proximity-faded) particles with a baked 8x8 wispy-puff flipbook
   (`tools/gen_smoke_flipbook.py` -> `assets/fx/smoke_flipbook.png`); grows, rotates, fades,
   left behind in world space.
-- **Exhaust flames:** `shaders/exhaust_flame.gdshader` on three crossed planes (turbulent noise,
-  blue core -> white/yellow -> orange tips), burst envelope per pop, orange light on big pops.
+- **Exhaust flames:** volumetric, ray-marched in a box (`shaders/exhaust_flame.gdshader`: turbulent
+  3D noise in a cone, pipe-sized at the lip, blue core -> white/yellow -> orange tips), anchored in
+  the silencer outlet measured from the mesh (`BikeVisual._fit_outlet`: principal axis of the
+  silencer tail, outlet-ring plane as fallback; `--exlog` prints it), orange light on big pops.
 - **Natural "life" layer:** small continuous drifts (gaze, elbows, knees, seat), wind buffeting at
   speed, and occasional actions (mirror check, dash glance, elbow relax, foot re-placed on the
   peg, seat shuffle, neck stretch, knee off the tank). Seat weight shift onto the inside cheek as

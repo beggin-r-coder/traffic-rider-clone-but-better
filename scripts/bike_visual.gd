@@ -823,6 +823,7 @@ func _find_race_parts() -> void:
 	var dc_n: Array = def.get("disc_meshes", [])
 	var ex_box := AABB()
 	var have_ex := false
+	var ex_pts := PackedVector3Array()
 	var done := {}
 	for mi in all:
 		if mi.mesh == null:
@@ -834,6 +835,9 @@ func _find_race_parts() -> void:
 			if ab.get_center().x > 0.0 or not have_ex:     # the right-hand silencer
 				ex_box = ab if not have_ex else ex_box.merge(ab)
 				have_ex = true
+				for si in mi.mesh.get_surface_count():
+					for vtx: Vector3 in mi.mesh.surface_get_arrays(si)[Mesh.ARRAY_VERTEX]:
+						ex_pts.append(xf * vtx)
 		var is_disc := String(mi.name) in dc_n or mname in dc_m
 		# Front disc only (the one that does the work): R1 discs are split into _F/_R halves.
 		if is_disc and (mi.get_parent() == front_wheel or not mname in dc_m):
@@ -852,19 +856,28 @@ func _find_race_parts() -> void:
 				mi.set_surface_override_material(si, m)
 	if have_ex:
 		exhaust_tip = Vector3(ex_box.get_center().x, ex_box.position.y + ex_box.size.y * 0.62, ex_box.end.z)
-	# Flame: an animated flame shader on three crossed planes shooting out of the silencer, plus a
-	# brief orange light on the bike and road for the bigger pops.
+		_fit_outlet(ex_pts)
+	# Flame: a ray-marched volume (turbulent 3D noise in a cone) anchored in the silencer outlet and
+	# aligned with it, a hot glow at the lip, and a brief orange light for the bigger pops.
+	_flame = MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = Vector3(FLAME_W * 2.0, FLAME_W * 2.0, FLAME_L)
+	_flame.mesh = bm
 	_flame_mat = ShaderMaterial.new()
 	_flame_mat.shader = preload("res://shaders/exhaust_flame.gdshader")
-	_flame = MeshInstance3D.new()
-	_flame.mesh = _flame_mesh(0.55, 0.22)
+	_flame_mat.set_shader_parameter("half_w", FLAME_W)
+	_flame_mat.set_shader_parameter("length", FLAME_L)
+	_flame_mat.set_shader_parameter("radius0", exhaust_radius)
 	_flame.material_override = _flame_mat
 	_flame.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_flame.visible = false
-	lean_node.add_child(_flame)
-	_flame.position = exhaust_tip
-	# Point it out of the silencer, a touch upwards.
-	_flame.basis = Basis.looking_at(-Vector3(0, 0.12, 1).normalized(), Vector3.UP)
+	_flame_pivot = Node3D.new()
+	lean_node.add_child(_flame_pivot)
+	_flame_pivot.position = exhaust_tip - exhaust_dir * 0.015      # starts just inside the lip
+	var up_ref := Vector3.UP if absf(exhaust_dir.y) < 0.9 else Vector3.RIGHT
+	_flame_pivot.basis = Basis.looking_at(-exhaust_dir, up_ref)   # local +Z = out of the pipe
+	_flame_pivot.add_child(_flame)
+	_flame.position = Vector3(0, 0, FLAME_L * 0.5)
+	_flame_pivot.visible = false
 	if Game.quality >= 1:
 		_flame_light = OmniLight3D.new()
 		_flame_light.light_color = Color(1.0, 0.5, 0.15)
@@ -873,24 +886,87 @@ func _find_race_parts() -> void:
 		_flame_light.shadow_enabled = false
 		_flame_light.visible = false
 		lean_node.add_child(_flame_light)
-		_flame_light.position = exhaust_tip + Vector3(0, 0.05, 0.2)
+		_flame_light.position = exhaust_tip + exhaust_dir * 0.2
 
-## Three planes crossed about the flame axis (local +Z = out of the pipe), length `l`, width `w`.
-static func _flame_mesh(l: float, w: float) -> ArrayMesh:
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for k in 3:
-		var r := Basis(Vector3(0, 0, 1), PI * k / 3.0)
-		var a := r * Vector3(-w * 0.5, 0, 0)
-		var b := r * Vector3(w * 0.5, 0, 0)
-		var nrm := r * Vector3(0, 1, 0)
-		var pts := [a, b, b + Vector3(0, 0, l), a + Vector3(0, 0, l)]
-		var uvs := [Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 1)]
-		for i in [0, 1, 2, 0, 2, 3]:
-			st.set_normal(nrm)
-			st.set_uv(uvs[i])
-			st.add_vertex(pts[i])
-	return st.commit()
+const FLAME_L := 0.5
+const FLAME_W := 0.11
+var exhaust_dir := Vector3(0, 0.15, 1).normalized()
+var exhaust_radius := 0.035
+var _flame_pivot: Node3D
+
+## Outlet of the silencer from its vertices: principal axis of the rearmost part, the outlet at the
+## rear end of that axis, the pipe radius from the spread of the end ring.
+func _fit_outlet(pts: PackedVector3Array) -> void:
+	if pts.size() < 12:
+		return
+	var zmax := -1e9
+	for q in pts:
+		zmax = maxf(zmax, q.z)
+	var tail := PackedVector3Array()
+	for q in pts:
+		if q.z > zmax - 0.32:
+			tail.append(q)
+	var c := Vector3.ZERO
+	for q in tail:
+		c += q
+	c /= tail.size()
+	# Covariance -> principal axis by power iteration.
+	var cov := [Vector3.ZERO, Vector3.ZERO, Vector3.ZERO]
+	for q in tail:
+		var d := q - c
+		cov[0] += d * d.x
+		cov[1] += d * d.y
+		cov[2] += d * d.z
+	var ax := Vector3(0, 0.2, 1).normalized()
+	for it in 24:
+		ax = Vector3(cov[0].dot(ax), cov[1].dot(ax), cov[2].dot(ax)).normalized()
+	if ax.z < 0.0:
+		ax = -ax
+	# Exhausts point backwards and a little up; reject a nonsense fit.
+	var bulk_ok := ax.z >= 0.5 and ax.y >= -0.2
+	if not bulk_ok:
+		ax = Vector3(0, 0.3, 1).normalized()
+	# Refine with the outlet ring itself: the end ring of a pipe lies in a plane whose normal is the
+	# pipe axis (robust for short, wide canisters where the bulk axis is ambiguous).
+	var ring := PackedVector3Array()
+	var rc := Vector3.ZERO
+	for it in 4:
+		var tmax := -1e9
+		for q in tail:
+			tmax = maxf(tmax, (q - c).dot(ax))
+		ring = PackedVector3Array()
+		for q in tail:
+			if (q - c).dot(ax) > tmax - 0.03:
+				ring.append(q)
+		rc = Vector3.ZERO
+		for q in ring:
+			rc += q
+		rc /= ring.size()
+		var rcv := [Vector3.ZERO, Vector3.ZERO, Vector3.ZERO]
+		for q in ring:
+			var d := q - rc
+			rcv[0] += d * d.x
+			rcv[1] += d * d.y
+			rcv[2] += d * d.z
+		var tr: float = rcv[0].x + rcv[1].y + rcv[2].z
+		# Smallest eigenvector = largest of (tr*I - C).
+		var nrm := ax
+		for k in 30:
+			nrm = Vector3(tr * nrm.x - rcv[0].dot(nrm), tr * nrm.y - rcv[1].dot(nrm), tr * nrm.z - rcv[2].dot(nrm)).normalized()
+		if nrm.z < 0.0:
+			nrm = -nrm
+		if not bulk_ok and nrm.z > 0.45 and nrm.y > -0.2:
+			ax = nrm
+	var rad := 0.0
+	for q in ring:
+		var d := q - rc
+		rad += (d - ax * d.dot(ax)).length()
+	rad /= ring.size()
+	exhaust_tip = rc
+	exhaust_dir = ax
+	exhaust_radius = clampf(rad * 0.75, 0.018, 0.05)
+	if Game.has_flag("exlog"):
+		print("[exhaust] %s tip=%s dir=%s r=%.3f tail=%d ring=%d" % [def.get("id"), exhaust_tip, exhaust_dir, exhaust_radius, tail.size(), ring.size()])
 
 func _rel_xform_to(n: Node3D, root: Node3D) -> Transform3D:
 	var t := Transform3D.IDENTITY
@@ -924,15 +1000,14 @@ func update_race_fx(dt: float, brake: float, speed: float) -> void:
 	if _flame:
 		_flame_t -= dt
 		var on := _flame_t > 0.0
-		_flame.visible = on
+		_flame_pivot.visible = on
 		if on:
-			# Burst: shoots out fast, then shrinks back into the pipe.
+			# Burst: shoots out fast, flickers, then sucks back into the pipe.
 			var u := 1.0 - _flame_t / _flame_dur
-			var env := smoothstep(0.0, 0.12, u) * (1.0 - smoothstep(0.45, 1.0, u))
-			var flick := 0.85 + 0.15 * sin(Time.get_ticks_msec() * 0.09)
-			_flame_mat.set_shader_parameter("intensity", env * flick * (0.55 + 0.45 * _flame_str))
-			_flame_mat.set_shader_parameter("reach", (0.45 + 0.55 * _flame_str) * (0.6 + 0.4 * env))
-			_flame.scale = Vector3.ONE * (0.75 + 0.5 * _flame_str)
+			var env := smoothstep(0.0, 0.1, u) * (1.0 - smoothstep(0.5, 1.0, u))
+			var flick := 0.8 + 0.2 * sin(Time.get_ticks_msec() * 0.11) * sin(Time.get_ticks_msec() * 0.037)
+			_flame_mat.set_shader_parameter("intensity", env * flick * (0.6 + 0.4 * _flame_str))
+			_flame_mat.set_shader_parameter("reach", (0.4 + 0.6 * _flame_str) * (0.35 + 0.65 * smoothstep(0.0, 0.25, u)) * (1.0 - 0.5 * smoothstep(0.6, 1.0, u)))
 		if _flame_light:
 			var le := 0.0
 			if on and _flame_str > 0.5:

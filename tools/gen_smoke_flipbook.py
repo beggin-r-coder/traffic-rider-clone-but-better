@@ -48,10 +48,10 @@ def fbm(x, y, z, octaves=5):
 
 BLOBS = []
 _r = np.random.default_rng(11)
-for i in range(22):
+for i in range(40):
     ang = _r.uniform(0, 2 * np.pi)
-    dist = _r.uniform(0.0, 0.48) ** 0.8
-    BLOBS.append((np.cos(ang) * dist, np.sin(ang) * dist * 0.85, _r.uniform(0.16, 0.3), _r.uniform(-1, 1)))
+    dist = _r.uniform(0.0, 0.52) ** 0.75
+    BLOBS.append((np.cos(ang) * dist, np.sin(ang) * dist * 0.85, _r.uniform(0.13, 0.26), _r.uniform(-1, 1)))
 
 def frame(t):
     """t: 0..1 life of the puff: a cluster of soft spheres drifting apart and swelling,
@@ -64,30 +64,32 @@ def frame(t):
     wx = fbm(x * 2.0 + 3.1, y * 2.0, z, 3) * 0.12
     wy = fbm(x * 2.0, y * 2.0 + 7.7, z, 3) * 0.12
     px, py = x + wx, y + wy
-    h = np.zeros_like(x)
-    spread = 0.7 + 0.5 * t
+    dens = np.zeros_like(x)
+    spread = 0.65 + 0.55 * t
     for bx, by, br, rise in BLOBS:
-        cx, cy = bx * spread, by * spread - 0.08 * t * (1 + rise)
-        rr = br * (0.8 + 0.5 * t)
-        q = 1.0 - ((px - cx) ** 2 + (py - cy) ** 2) / (rr * rr)
-        h = np.maximum(h, np.sqrt(np.clip(q, 0, 1)) * rr)
-    det = fbm(x * 4.0 + 11.0, y * 4.0, z * 1.4, 5)
-    # fuzzy, noise-eroded edge; thinner as the puff ages
-    d = np.clip((h + det * 0.05 - 0.015) / (0.09 + 0.06 * t), 0.0, 1.0)
-    d = d * d * (3 - 2 * d)
-    d *= (0.92 - 0.55 * t) * (0.85 + 0.3 * det)
-    # soft surface lighting from the (blurred) height field
+        cx, cy = bx * spread, by * spread - 0.1 * t * (1 + rise)
+        rr = br * (0.85 + 0.6 * t)
+        dens += np.exp(-((px - cx) ** 2 + (py - cy) ** 2) / (rr * rr) * 1.5) * 0.7
+    # two scales of erosion: broad billows and fine wisps
+    det = fbm(x * 2.6 + 11.0, y * 2.6, z * 1.2, 4)
+    det2 = fbm(x * 7.0 - 4.0, y * 7.0, z * 2.0, 3)
+    dens = dens * (0.4 + det * 1.3) * (0.65 + det2 * 0.7) - (0.12 + 0.16 * t)
+    d = np.clip(dens * 1.3, 0.0, 1.0)
+    d = d ** 1.3
+    d *= np.clip((1.0 - np.sqrt(x * x + y * y)) * 3.0, 0, 1)
+    d *= 0.95 - 0.5 * t
+    # gentle self-shadowing from the blurred density (top-left light), no hard shading
     from numpy.fft import fft2, ifft2, fftfreq
     f = fftfreq(N)
     k2 = f[:, None] ** 2 + f[None, :] ** 2
-    hs = np.real(ifft2(fft2(h) * np.exp(-k2 * (N * 0.02) ** 2 * 19.7)))
-    gy, gx = np.gradient(hs * N * 0.5)
+    hs = np.real(ifft2(fft2(d) * np.exp(-k2 * (N * 0.03) ** 2 * 19.7)))
+    gy, gx = np.gradient(hs * N * 0.25)
     nrm = np.stack([-gx, -gy, np.ones_like(d)], -1)
     nrm /= np.linalg.norm(nrm, axis=-1, keepdims=True)
     L = np.array([-0.45, -0.6, 0.66]); L /= np.linalg.norm(L)
     diff = np.clip((nrm * L).sum(-1), 0, 1)
-    lum = 0.6 + 0.4 * diff + det * 0.08
-    lum = np.clip(lum + (1 - d) * 0.06, 0, 1)
+    lum = 0.68 + 0.27 * diff + det2 * 0.05
+    lum = np.clip(lum, 0, 1)
     return lum, np.clip(d, 0, 1)
 
 def main():
