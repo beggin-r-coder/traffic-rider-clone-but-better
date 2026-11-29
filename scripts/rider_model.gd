@@ -53,6 +53,7 @@ const PROFILES := {
 	},
 }
 
+const SUIT_SHADER := preload("res://shaders/rider_suit.gdshader")
 const GRIP_RADIUS := 0.02                          # grip rubber + glove
 
 var def: Dictionary = {}       # BikeDefs entry (contact points); defaults to the selected bike
@@ -144,6 +145,7 @@ func _ready() -> void:
 	skel = avatar.find_children("*", "Skeleton3D", true, false)[0]
 	for m in avatar.find_children("*", "MeshInstance3D", true, false):
 		var mi := m as MeshInstance3D
+		_smooth_mesh(mi)
 		meshes.append(mi)
 		mi.layers = BikeVisual.BIKE_LAYER
 		if mi.name in prof["head_meshes"]:
@@ -176,6 +178,38 @@ func _ready() -> void:
 	_load_surface()
 	update_pose(1.0)
 	_head_rest = head_position()
+
+## Swap in the baked subdivided mesh (scripts/tools/rider_smooth_bake.gd: one level of Loop
+## subdivision, ~4x the triangles, smooth normals across seams) and a richer suit material:
+## soft leather sheen, a little rim light, filtered texture. --nosmooth keeps the original.
+func _smooth_mesh(mi: MeshInstance3D) -> void:
+	if Game.has_flag("nosmooth"):
+		return
+	var path := "res://assets/rider2/smooth_%s.res" % String(mi.name).validate_filename()
+	if prof["model"] == "res://assets/rider2/Biker.glb" and ResourceLoader.exists(path):
+		mi.mesh = load(path)
+	var smoothed: bool = (mi.mesh.surface_get_format(0) & Mesh.ARRAY_FORMAT_COLOR) != 0
+	for si in mi.mesh.get_surface_count():
+		var src := mi.mesh.surface_get_material(si) as BaseMaterial3D
+		if src == null:
+			continue
+		if smoothed:
+			var sm := ShaderMaterial.new()
+			sm.shader = SUIT_SHADER
+			sm.set_shader_parameter("albedo_tex", src.albedo_texture)
+			mi.set_surface_override_material(si, sm)
+			continue
+		var m := StandardMaterial3D.new()
+		m.albedo_texture = src.albedo_texture
+		m.albedo_color = src.albedo_color
+		m.cull_mode = src.cull_mode
+		m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+		m.roughness = 0.42
+		m.metallic_specular = 0.55
+		m.rim_enabled = true
+		m.rim = 0.25
+		m.rim_tint = 0.6
+		mi.set_surface_override_material(si, m)
 
 ## Rig facts that are not in the bone list: finger/thumb tips (rigs without tip bones), the toe
 ## (rigs without toe bones) and the across-the-knuckles direction of each hand.

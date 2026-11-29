@@ -65,6 +65,11 @@ state from the animation side.
 - **Knee hinge:** after the leg IK, thigh and shin are rolled about their own axes so the
   kneecap faces out of the bend (no twisted calf / pinched knee). `--armseq` also reports the max
   shin rotation per frame (with a forced dangle in the sequence).
+- **Smoothed rider mesh:** one level of Loop subdivision (`scripts/mesh_subdiv.gd`, baked by
+  `scenes/rider_smooth_bake.tscn` to `assets/rider2/smooth_Biker.res`): 8.8k -> 35k triangles,
+  skin weights merged, UV seams kept, normals smoothed across seams. Per-part finishes from a
+  baked vertex-colour mask (`shaders/rider_suit.gdshader`): clear-coated helmet, satin leather,
+  duller gloves. `--nosmooth` uses the original mesh.
 - **Natural "life" layer:** small continuous drifts (gaze, elbows, knees, seat), wind buffeting at
   speed, and occasional actions (mirror check, dash glance, elbow relax, foot re-placed on the
   peg, seat shuffle, neck stretch, knee off the tank). Seat weight shift onto the inside cheek as
