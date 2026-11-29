@@ -56,6 +56,12 @@ state from the animation side.
   rider-style frequency; cancels on brake release, corner-direction change or deep lean.
 - **Rider clearance:** baked bodywork maps; torso lean search rejects poses inside the tank;
   elbows/knees use a continuous bisection + spring (no snapping).
+- **Rider leads the bike:** the body is driven by the lean target (`Rider._lean_goal` ->
+  `RiderModel.lean_intent`), not the current lean, plus an anticipation term while the bike is
+  still behind (strong on turn-in and flicks, gentle when picking the bike up). Butt slides onto
+  the inside cheek, spine rolls in, chest turns to face the corner, head leads; the outside arm
+  extends over the tank (shoulder held back, elbow up), the inside elbow bends and drops.
+  `pose_test --leadseq`: weight shift half way 0.23 s after the input, bike lean half way 0.68 s.
 - **Natural "life" layer:** small continuous drifts (gaze, elbows, knees, seat), wind buffeting at
   speed, and occasional actions (mirror check, dash glance, elbow relax, foot re-placed on the
   peg, seat shuffle, neck stretch, knee off the tank). Seat weight shift onto the inside cheek as

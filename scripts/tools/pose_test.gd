@@ -120,6 +120,49 @@ func run(dir: String) -> void:
 					last = ph
 		get_tree().quit()
 		return
+	if Game.has_flag("leadseq"):
+		# Turn-in: the lean target steps to 0.6 rad at t=0.3 s, back to 0 at 2.2 s; the bike follows
+		# with the game's roll dynamics. Logs when the rider's weight shift and the bike's lean reach
+		# half way, and renders frames from behind (chase view) and the front.
+		var lean := 0.0
+		var rate := 0.0
+		var cmd := 0.0
+		var t_up := -1.0
+		var t_bk := -1.0
+		var shots := [0.0, 0.35, 0.5, 0.65, 0.8, 1.0, 1.5, 2.35, 2.6]
+		var shot_i := 0
+		for f in 200:
+			var t := f / 60.0
+			var goal := 0.6 if t >= 0.3 and t < 2.2 else 0.0
+			cmd = lerpf(cmd, goal, 1.0 - exp(-3.7 / 60.0))
+			var acc := clampf(3.6 * 3.6 * (cmd - lean) - 2.0 * 0.95 * 3.6 * rate, -5.0, 5.0)
+			rate = clampf(rate + acc / 60.0, -0.95, 0.95)
+			lean += rate / 60.0
+			rider.speed = 40.0
+			rider.throttle = 0.5
+			rider.has_intent = true
+			rider.lean_intent = goal
+			rider.lean = lean
+			rider.steer = clampf(goal / 0.6, -1.0, 1.0)
+			bike.set_lean(lean)
+			rider.update_pose(1.0 / 60.0)
+			if t_up < 0.0 and rider._upper > 0.5:
+				t_up = t - 0.3
+			if t_bk < 0.0 and lean > 0.3:
+				t_bk = t - 0.3
+			if f % 6 == 0:
+				print("[lead] t=%.2f goal=%.2f lean=%.2f upper=%.2f hang=%.2f seat=%.2f antic=%.2f" % [t, goal, lean, rider._upper, rider._hang, rider._seat, rider._antic])
+			if shot_i < shots.size() and t >= shots[shot_i]:
+				for vn in [["rear", Vector3(0, 1.45, 3.4), Vector3(0, 0.85, 0)], ["front", Vector3(0.0, 1.2, -3.0), Vector3(0, 0.95, 0)]]:
+					cam.fov = 34.0
+					cam.global_transform = Transform3D(Basis(), vn[1]).looking_at(vn[2], Vector3.UP)
+					await RenderingServer.frame_post_draw
+					await RenderingServer.frame_post_draw
+					get_viewport().get_texture().get_image().save_png("%s/lead_%s_%d.png" % [dir, vn[0], shot_i])
+				shot_i += 1
+		print("[lead] rider half-way after %.2f s, bike half-way after %.2f s" % [t_up, t_bk])
+		get_tree().quit()
+		return
 	if Game.has_flag("armseq"):
 		# Accelerate 15 -> 80 m/s with throttle, then a lean left/right: report per-frame elbow /
 		# wrist movement (both arms) to catch snapping.
@@ -143,7 +186,7 @@ func run(dir: String) -> void:
 					worst[side] = maxf(worst[side], st)
 					if st > 0.012:
 						jumps += 1
-						if jumps < 12:
+						if jumps < 40:
 							print("[armseq] jump side=%+d t=%.2f step=%.3f m speed=%.0f tuck=%.2f eo=%s hang=%.2f upper=%.2f lift=%.3f sh=%s" % [side, t, st, rider.speed, rider._tuck, rider._elbow_out.get(side), rider._hang, rider._upper, rider._torso_lift.x, rider.skel.get_bone_global_pose(sd["arm"]).origin.snapped(Vector3.ONE*0.001)])
 				prev[side] = el
 		print("[armseq] max elbow step per frame: right %.4f m, left %.4f m, frames with jumps: %d" % [worst[1.0], worst[-1.0], jumps])

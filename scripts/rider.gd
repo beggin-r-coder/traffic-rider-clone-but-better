@@ -403,6 +403,7 @@ func _steering(dt: float, k_road: float) -> void:
 	# Roll response, smooth and gradual: the lean command is eased first (no step changes reach the
 	# chassis), then a well-damped roll spring with limited roll acceleration and roll rate moves the
 	# bike. Slower at high speed, where the wheels' gyroscopic effect resists. No snap, no overshoot.
+	_lean_goal = lean_target
 	_lean_cmd = lerpf(_lean_cmd, lean_target, 1.0 - exp(-3.7 * dt))
 	var w := lerpf(4.6, 3.4, clampf(v / 70.0, 0.0, 1.0)) * sqrt(handling_mult)
 	var rate_max := lerpf(1.2, 0.9, clampf(v / 70.0, 0.0, 1.0)) * handling_mult
@@ -589,6 +590,8 @@ func update_visuals(dt: float) -> void:
 		model.brake = brake
 		model.lean = lean
 		model.steer = steer
+		model.has_intent = true
+		model.lean_intent = _lean_goal
 		model.speed = v
 		model.clutch = clampf(_clutch_t / 0.12, 0.0, 1.0)
 		model.accel = accel
@@ -729,6 +732,7 @@ var _wob_v := 0.0
 var _prev_lean_rate := 0.0
 var _bump_t := 0.0
 var _lean_cmd := 0.0
+var _lean_goal := 0.0      # unsmoothed lean target: the rider moves to it before the bike rolls
 var wob_peak := 0.0
 
 func _update_vis_lean(dt: float) -> float:

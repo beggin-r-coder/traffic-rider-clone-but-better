@@ -89,6 +89,11 @@ var _hang := 0.0
 var _tuck := 0.0
 var _pitch_extra := 0.0
 # Race-style body states (smoothed 0..1 unless noted):
+var has_intent := false    # set by Rider (tools that only set `lean` leave it off)
+var lean_intent := 0.0     # input: where the bike is about to lean (rad); the body moves there first
+var _drive := 0.0          # lean the body is working towards (leads the bike)
+var _antic_gain := 1.0
+var _antic := 0.0          # anticipation: bike still behind the rider's weight shift (-1..1)
 var turn_ahead := 0.0      # input: upcoming bend, -1 left .. +1 right (set by Rider)
 var accel := 0.0           # input: longitudinal acceleration (m/s^2)
 var _situp := 0.0          # braking: out of the tuck, arms braced
@@ -521,7 +526,7 @@ func _update_life(dt: float) -> void:
 	# tip, overshoot a touch and settle (under-damped). A quick roll-rate kick makes it lead.
 	_lean_rate = lerpf(_lean_rate, (lean - _lean_prev) / maxf(dt, 1e-4), 1.0 - exp(-8.0 * dt))
 	_lean_prev = lean
-	var seat_t := clampf(lean / 0.45, -1.0, 1.0) + clampf(_lean_rate * 0.05, -0.12, 0.12)
+	var seat_t := clampf(_drive / 0.4 + _antic * 0.35, -1.0, 1.0) + clampf(_lean_rate * 0.05, -0.12, 0.12)
 	var ss := _spring(_seat, _seat_v, seat_t, 3.2, 0.72, dt)
 	_seat = clampf(ss.x, -1.4, 1.4)
 	_seat_v = ss.y
@@ -608,15 +613,27 @@ func update_pose(dt: float) -> void:
 	# Lean-in follows the steering continuously: from a few degrees the body tilts to that side and
 	# the inside knee starts reaching out; past ~35 deg it's a full hang-off. A real bend ahead gets
 	# the body moving early (set up before turn-in).
-	var mag := absf(lean)
-	var hang_t := signf(lean) * smoothstep(0.05, 0.7, mag)
-	if absf(turn_ahead) > 0.4 and absf(hang_t) < 0.45 and signf(turn_ahead) != -signf(lean):
+	# The rider moves first, the bike follows (MotoGP / RIDE style): the body works towards the lean
+	# the bike is ABOUT to have (the lean target), not the current lean, and while the bike is still
+	# catching up the weight shift is exaggerated (anticipation): butt, hips, shoulders and head go to
+	# the inside, then the bike rolls in under them.
+	var li := clampf(lean_intent, -1.0, 1.0) if has_intent else lean
+	_drive = lerpf(_drive, li if absf(li) >= absf(lean) or signf(li) != signf(lean) else lerpf(lean, li, 0.6), 1.0 - exp(-9.0 * dt))
+	# Strong on turn-in and on a flick to the other side; gentle when picking the bike up (the rider
+	# comes back to the middle first, without throwing the body over to the other side).
+	var entering := absf(li) > absf(lean) + 0.02 or (signf(li) != signf(lean) and absf(li) > 0.05)
+	_antic_gain = lerpf(_antic_gain, 1.0 if entering else 0.25, 1.0 - exp(-6.0 * dt))
+	_antic = lerpf(_antic, clampf((_drive - lean) / 0.3, -1.0, 1.0) * _antic_gain, 1.0 - exp(-10.0 * dt))
+	var mag := absf(_drive)
+	var hang_t := signf(_drive) * smoothstep(0.04, 0.6, mag) + _antic * 0.3
+	if absf(turn_ahead) > 0.4 and absf(hang_t) < 0.45 and signf(turn_ahead) != -signf(_drive):
 		hang_t = signf(turn_ahead) * 0.45 * smoothstep(0.4, 0.8, absf(turn_ahead))
-	var sh := _spring(_hang, _hang_v, hang_t, 4.0, 0.8, dt)
+	hang_t = clampf(hang_t, -1.1, 1.1)
+	var sh := _spring(_hang, _hang_v, hang_t, 5.2, 0.82, dt)
 	_hang = clampf(sh.x, -1.1, 1.1)
 	_hang_v = sh.y
 	# The upper body leads: it starts moving with the steering input, before the bike has rolled.
-	var su := _spring(_upper, _upper_v, clampf(lean / 0.5 + steer * 0.3, -1.0, 1.0), 5.5, 0.78, dt)
+	var su := _spring(_upper, _upper_v, clampf(_drive / 0.42 + _antic * 0.45 + steer * 0.15, -1.0, 1.0), 6.5, 0.8, dt)
 	_upper = clampf(su.x, -1.2, 1.2)
 	_upper_v = su.y
 	# Crouch: the faster you go the further forward the rider leans into the wind (on top of the
@@ -658,7 +675,7 @@ func update_pose(dt: float) -> void:
 	_foot = clampf(sf.x, 0.0, 1.0)
 	_foot_v = sf.y
 	# Head on its own spring: leads into the corner, settles smoothly.
-	var sl := _spring(_look, _look_v, clampf(turn_ahead * 1.0 + lean * 0.6, -1.0, 1.0), 3.8, 0.88, dt)
+	var sl := _spring(_look, _look_v, clampf(turn_ahead * 1.0 + _drive * 0.8 + _antic * 0.3, -1.0, 1.0), 4.6, 0.88, dt)
 	_look = sl.x
 	_look_v = sl.y
 	var sg := _spring(_surge, _surge_v, clampf(accel, -12.0, 9.0), 4.5, 0.82, dt)
@@ -701,8 +718,12 @@ func update_pose(dt: float) -> void:
 	# Pelvis turns a little toward the inside (inside knee opens), shoulders stay square to the bars.
 	_rot(hips, up, deg_to_rad(-_seat * 3.5), _g[hips].origin)
 	_rot(spine[1], up, deg_to_rad(_seat * 3.5 + _n(18, 0.12) * 1.5 * _calm), _g[spine[1]].origin)
-	_rot(spine[1], fwd, deg_to_rad(_upper * 9.0 + _hang * 8.0), _g[spine[1]].origin)
-	_rot(spine[2], fwd, deg_to_rad(_upper * 6.0 + _hang * 5.0), _g[spine[2]].origin)
+	_rot(spine[0], fwd, deg_to_rad(_upper * 4.0), _g[spine[0]].origin)
+	_rot(spine[1], fwd, deg_to_rad(_upper * 11.0 + _hang * 8.0), _g[spine[1]].origin)
+	_rot(spine[2], fwd, deg_to_rad(_upper * 7.0 + _hang * 5.0), _g[spine[2]].origin)
+	# Chest turns slightly to face the corner: inside shoulder back and down, outside shoulder forward
+	# over the tank.
+	_rot(spine[2], up, deg_to_rad(-_upper * 6.0), _g[spine[2]].origin)
 	_keep_torso_clear(spine)
 
 	# --- head up, eyes level, looking a touch into the turn ---
@@ -923,8 +944,12 @@ func _pose_arm(side: float) -> void:
 	var to_grip := (center - sh_o).normalized()
 	var arm_dir := (_g[arm].origin - sh_o).normalized()
 	var ax := arm_dir.cross(to_grip)
+	# Weight-shift side of this arm: inside (body moving towards it) or outside.
+	var w_in := clampf(maxf(_upper * side, 0.0) * 0.6 + maxf(_hang * side, 0.0) * 0.7, 0.0, 1.0)
+	var w_out := clampf(maxf(-_upper * side, 0.0) * 0.6 + maxf(-_hang * side, 0.0) * 0.7, 0.0, 1.0)
 	if ax.length() > 1e-5:
-		_rot(shoulder, ax, arm_dir.angle_to(to_grip) * 0.22, sh_o)
+		# Outside shoulder stays back so that arm stretches out across the tank.
+		_rot(shoulder, ax, arm_dir.angle_to(to_grip) * 0.22 * (1.0 - 0.7 * w_out), sh_o)
 	# Elbows bent outwards and down.
 	var out := Vector3(-side, 0, 0)               # rider's right side = -X in skeleton space
 	# Elbows: low and out; in a lean the inside elbow drops and opens, the outside arm reaches over
@@ -934,6 +959,9 @@ func _pose_arm(side: float) -> void:
 	# Elbows out beside the tank (not down onto it), a little lower when tucked; in a lean the inside
 	# elbow drops and opens, the outside arm reaches across a little (elbow slightly in).
 	var pole := (out * (0.95 + _post("elbow_out") + 0.3 * maxf(in_arm, 0.0) * hg_a - 0.12 * maxf(-in_arm, 0.0) * hg_a) + Vector3.DOWN * (0.5 + 0.15 * _tuck + 0.2 * maxf(in_arm, 0.0) * hg_a) + Vector3(0, 0, -0.3)).normalized()
+	# Weight shift: the outside arm extends over the tank (elbow in and up, near straight), the inside
+	# elbow bends, drops and opens towards the corner.
+	pole = (pole - out * 0.2 * w_out + Vector3.UP * 0.35 * w_out + out * 0.35 * w_in + Vector3.DOWN * 0.3 * w_in).normalized()
 	var le: Vector2 = _life_elbow[side]
 	pole = (pole + out * le.x + Vector3.DOWN * le.y).normalized()
 	_two_bone(arm, fore, hand, wrist_target, pole)
