@@ -577,6 +577,7 @@ func update_visuals(dt: float) -> void:
 	chassis_lean = _update_vis_lean(dt) - off
 	bike.set_lean(chassis_lean)
 	_update_telemetry(dt)
+	bike.set_steer(steer_angle)
 	bike.roll(v * dt)
 	bike.set_brake_light(brake > 0.1)
 	if bike.dash:
@@ -591,6 +592,7 @@ func update_visuals(dt: float) -> void:
 		model.speed = v
 		model.clutch = clampf(_clutch_t / 0.12, 0.0, 1.0)
 		model.accel = accel
+		model.bars_xf = bike.steer_xform()
 		model.wheelie01 = clampf(wheelie_angle / WHEELIE_MAX, 0.0, 1.0)
 		# Upcoming bend (+ right): what the rider sets up for and looks into.
 		var look_s := maxf(25.0, v * 1.8)

@@ -7,7 +7,7 @@
 | Engine | Godot 4.7.2, Mobile renderer (Vulkan), GL Compatibility fallback | kept |
 | Bike physics | Kinematic simulation in road (Frenet) coordinates in `scripts/rider.gd`: `s` along the road, `d` across, heading `psi`, speed `v`; lean dynamics with path curvature `k = g tan(lean) / v^2`; steering assist; engine with RPM and auto gearbox. No RigidBody / Jolt. Fixed 60 Hz sub-steps in `game_world.gd`. | **Extended, not replaced.** The endless procedural highway, traffic, scoring and autopilot all work in road coordinates. A Jolt rigid-body bike would replace every working system for a different kind of game. Instead the longitudinal side is now force based (tyres, loads, aero) and the visual chassis is driven by those forces. |
 | Rider | Fully procedural IK on a 32-bone rig (`scripts/rider_model.gd`), no AnimationTree or clips. Bodywork clearance maps per bike. | extended |
-| Bike models | R1 (glTF), H2 + ZX-6R (FBX). Wheels split into spinning pivots, brake/clutch levers cut out and pivoting. Handlebars, forks, swingarm, shock are **merged** into the body meshes (R1/H2) or not rigged (ZX-6R has a separate handlebar mesh only). | see limitations |
+| Bike models | R1 (glTF), H2 + ZX-6R (FBX). Wheels split into spinning pivots, brake/clutch levers cut out and pivoting. Handlebars, forks and swingarm were **merged** into the body meshes (R1/H2) or not pivoted (ZX-6R). | separated in-engine (section 7) |
 | Camera | Cockpit (bike framing, not head-locked) and follow chase camera in `rider.gd` | extended |
 | Input | Tilt / touch buttons / keyboard via `hud.gd`; throttle/brake ramps | kept |
 
@@ -115,16 +115,16 @@ Turn on **Settings -> Debug telemetry** (or F3 / `--telemetry`).
 | Feature | Status |
 |---|---|
 | Progressive, speed-dependent lean; equilibrium lean from lateral demand | complete (existing controller, tuned) |
-| Countersteer | partial: modelled in the handlebar-angle estimate (telemetry); no handlebar mesh rotation (see below) |
+| Countersteer | complete: handlebar-angle estimate drives the steering assembly (bars, yoke, forks, front wheel) about the steering axis; the hands follow |
 | Tyre grip ellipse, progressive saturation, lock, traction/ABS assists | complete (longitudinal force model; lateral grip as a limit + crash in Simulation) |
 | Load transfer, front/rear loads | complete |
-| Suspension front/rear, load driven, road input | complete for chassis + wheel travel; fork tubes / swingarm / shock not separately animated (assets) |
+| Suspension front/rear, load driven, road input | complete: fork lowers + front wheel slide along the fork axis, swingarm + rear wheel pivot at the swingarm bolt; rear shock body/shaft not separately animated |
 | Aero drag from tuck | complete |
 | Engine torque curve, gears, engine braking, shift cut | existing, now force based |
 | Wheelie | disabled by request (`Rider.WHEELIES_ENABLED`); stoppie from rear load |
 | Rider tuck / brake posture / hang-off / knee / head / chicane transitions | complete (springs, staggered, interruptible) |
 | Leg dangle phase machine | complete |
-| Hand IK on grips, levers, finger wrap | complete; hands do not follow handlebar rotation (bars don't rotate) |
+| Hand IK on grips, levers, finger wrap | complete; hands follow the handlebar rotation |
 | Foot IK on pegs, foot-down at stop, gear toe flick | complete; rear-brake foot movement not animated (no rear brake input) |
 | Knee scrape from real knee position | complete |
 | Hang-off -> chassis lean (combined CoM) | complete |
@@ -135,21 +135,35 @@ Turn on **Settings -> Debug telemetry** (or F3 / `--telemetry`).
 | Rigid-body / Jolt bike, airborne physics, kerbs | not applicable to this kinematic highway game (no kerbs/jumps on the road) |
 | Opponent riders / animation LOD | not applicable (traffic only) |
 
-## 7. Asset limitations (Blender work needed for full mechanical animation)
+## 7. Mechanical parts (separated in-engine, like Blender's "Separate by Loose Parts")
 
-- **R1 / H2:** handlebars, top yoke, fork tubes, swingarm and rear shock are merged into body
-  meshes. To animate steering and suspension parts: separate the handlebar assembly (pivot on the
-  steering-head axis), fork lowers (slide along the fork axis), swingarm (pivot at the swingarm
-  bolt), shock body/shaft; export with origins at those pivots.
-- **ZX-6R:** handlebar is a separate mesh ("Steering Wheel") but its origin is not on the steering
-  axis; forks/swingarm are separate but not pivoted. Re-origin in Blender.
-- **Rider rig:** mitten hands (two finger bones), no toe bones; elbow bracing and finger detail are
-  limited to what the rig has.
+The source models stay untouched. `scripts/bike_parts.gd` splits every body mesh into connected
+triangle islands (vertices welded by position, union-find), classifies them, and the result is
+baked once per bike to `assets/bikes/parts_<id>.res`:
+
+- **Steering assembly:** islands whose vertices lie within a radius of the steering axis (front
+  hub -> top yoke), widening to the grips at the top, with forward/back limits so the
+  frame-mounted dash and fairing stay put. Split into "upper" (bars, yoke, stanchions: rotate)
+  and "lower" (fork lowers, calipers, fender: rotate and slide along the axis).
+- **Swingarm:** the long main island(s) ending at the rear axle plus small hardware enclosed by
+  them; pivot at their front end.
+- **ZX-6R:** uses its named meshes (BikeDefs `parts.steer_meshes` / `swing_meshes`).
+
+At load `BikeVisual._rig_parts()` cuts those triangles into nodes `SteerPivot` (on the axis) ->
+`ForkSlider`, and `Swingarm` (at the pivot), and reparents the wheels and levers. Driven by
+`set_steer(steer_angle)`, `set_front_compression(susp_front)`, `set_rear_compression(susp_rear)`.
+Rebake: `godot --path . res://scenes/part_islands.tscn -- --islands=<id> --bake --nopartsrig`
+(without `--bake` it renders a red/green overlay for checking). `--nopartsrig` disables the rig.
+
+Remaining limitations:
+- Rear shock body/shaft are not separated (small, mostly hidden; they stay with the frame).
+- ZX-6R fork is a single mesh, so stanchions and lowers slide together.
+- Steering angle at speed is small (real countersteer is a few degrees), so it reads mostly at low
+  speed.
+- **Rider rig:** mitten hands (two finger bones), no toe bones.
 
 ## 8. Next steps
 
-1. Separate steering/suspension parts (section 7) and drive them from `steer_angle`,
-   `susp_front`, `susp_rear` (code hooks exist).
-2. Rear brake as a separate input (touch control) for trail-braking with the rear.
-3. Profile on a real Android device; drop clearance bisection iterations (7 -> 4) if needed.
-4. 3D debug drawing of loads/forces (the telemetry already carries the values).
+1. Rear brake as a separate input (touch control) for trail-braking with the rear.
+2. Profile on a real Android device; drop clearance bisection iterations (7 -> 4) if needed.
+3. 3D debug drawing of loads/forces (the telemetry already carries the values).

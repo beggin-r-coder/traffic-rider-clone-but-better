@@ -63,6 +63,7 @@ func _ready() -> void:
 		lean_node.add_child(model)
 		_setup_model(model)
 	_find_race_parts()
+	_rig_parts()
 
 func _setup_model(model: Node3D) -> void:
 	var meshes: Array[MeshInstance3D] = []
@@ -305,13 +306,155 @@ func _split_mesh(mesh: Mesh, split_z: float, front_is_positive: bool) -> Array:
 
 ## Fork travel (metres): the chassis dives but the front wheel stays on the road.
 func set_front_compression(m: float) -> void:
-	if front_wheel:
-		front_wheel.position = front_hub + Vector3(0, clampf(m, -0.02, 0.07), 0)
+	m = clampf(m, -0.02, 0.08)
+	if fork_slider:
+		# Fork lowers, axle and wheel slide up the fork axis (the stanchions stay in the yokes).
+		fork_slider.position = _axis_d * (m / maxf(_axis_d.y, 0.5))
+	elif front_wheel:
+		front_wheel.position = front_hub + Vector3(0, m, 0)
 
 ## Rear suspension travel (m): the chassis lowers onto the shock, the rear wheel stays on the road.
 func set_rear_compression(m: float) -> void:
+	m = clampf(m, -0.03, 0.07)
+	if swingarm:
+		# The swingarm rotates about its pivot so the rear axle rises by m.
+		var arm := rear_hub - _swing_pivot
+		var len_a := Vector2(arm.z, arm.y).length()
+		swingarm.basis = Basis(Vector3.RIGHT, -asin(clampf(m / maxf(len_a, 0.2), -0.5, 0.5)))
+	elif rear_wheel:
+		rear_wheel.position = rear_hub + Vector3(0, m, 0)
+
+# --- separated mechanical parts (baked by scripts/tools/part_islands.gd, see BikeParts) ---
+var steer_pivot: Node3D       # turns about the steering axis
+var fork_slider: Node3D       # child of steer_pivot: slides along the fork axis
+var swingarm: Node3D          # rotates about the swingarm pivot
+var steer_angle := 0.0
+var _axis_o := Vector3.ZERO
+var _axis_d := Vector3.UP
+var _swing_pivot := Vector3.ZERO
+
+func _rig_parts() -> void:
+	var path := "res://assets/bikes/parts_%s.res" % String(def.get("id", "r1"))
+	if not ResourceLoader.exists(path) or Game.has_flag("nopartsrig"):
+		return
+	var res: Resource = load(path)
+	var entries: Array = res.get_meta("entries")
+	_axis_o = res.get_meta("axis_o")
+	_axis_d = res.get_meta("axis_d")
+	_swing_pivot = res.get_meta("swing_pivot")
+	steer_pivot = Node3D.new()
+	steer_pivot.name = "SteerPivot"
+	steer_pivot.position = _axis_o
+	lean_node.add_child(steer_pivot)
+	fork_slider = Node3D.new()
+	fork_slider.name = "ForkSlider"
+	steer_pivot.add_child(fork_slider)
+	swingarm = Node3D.new()
+	swingarm.name = "Swingarm"
+	swingarm.position = _swing_pivot
+	lean_node.add_child(swingarm)
+	# Group the triangle lists per source surface, cut them out, and rebuild the sources.
+	var by_src := {}      # [path, surface] -> {group: PackedInt32Array}
+	for e in entries:
+		var key: String = "%s|%d" % [e["path"], e["surface"]]
+		if not by_src.has(key):
+			by_src[key] = {}
+		var g: String = e["group"]
+		var cur: PackedInt32Array = by_src[key].get(g, PackedInt32Array())
+		cur.append_array(e["idx"])
+		by_src[key][g] = cur
+	var parents := {"upper": steer_pivot, "lower": fork_slider, "swing": swingarm}
+	var origins := {"upper": _axis_o, "lower": _axis_o, "swing": _swing_pivot}
+	var cut := {}         # MeshInstance3D -> {surface: {tri_start: true}}
+	for key in by_src:
+		var parts: PackedStringArray = String(key).split("|")
+		var mi := lean_node.get_node_or_null(NodePath(parts[0])) as MeshInstance3D
+		if mi == null or mi.mesh == null:
+			continue
+		var si := int(parts[1])
+		if si >= mi.mesh.get_surface_count():
+			continue
+		var arrays := mi.mesh.surface_get_arrays(si)
+		var mat := mi.get_active_material(si)
+		var xf := _rel_xform_to(mi, lean_node)
+		for g in by_src[key]:
+			var idx: PackedInt32Array = by_src[key][g]
+			var a2 := arrays.duplicate()
+			a2[Mesh.ARRAY_INDEX] = idx
+			var am := ArrayMesh.new()
+			am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a2)
+			var piece := MeshInstance3D.new()
+			piece.name = "%s_%s" % [mi.name, g]
+			piece.mesh = am
+			piece.set_surface_override_material(0, mat)
+			piece.layers = mi.layers
+			piece.cast_shadow = mi.cast_shadow
+			(parents[g] as Node3D).add_child(piece)
+			piece.transform = Transform3D(Basis(), -(origins[g] as Vector3)) * xf
+			if not cut.has(mi):
+				cut[mi] = {}
+			if not cut[mi].has(si):
+				cut[mi][si] = {}
+			var tri_set: Dictionary = cut[mi][si]
+			for t in range(0, idx.size(), 3):
+				tri_set[Vector3i(idx[t], idx[t + 1], idx[t + 2])] = true
+	for mi in cut:
+		var src: Mesh = mi.mesh
+		var out := ArrayMesh.new()
+		var mats: Array = []
+		for si in src.get_surface_count():
+			var arrays := src.surface_get_arrays(si)
+			mats.append(mi.get_surface_override_material(si) if mi.get_surface_override_material(si) else src.surface_get_material(si))
+			if cut[mi].has(si):
+				var idx: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+				var keep := PackedInt32Array()
+				var tri_set: Dictionary = cut[mi][si]
+				for t in range(0, idx.size(), 3):
+					if not tri_set.has(Vector3i(idx[t], idx[t + 1], idx[t + 2])):
+						keep.append_array([idx[t], idx[t + 1], idx[t + 2]])
+				arrays[Mesh.ARRAY_INDEX] = keep
+			out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+			out.surface_set_material(si, src.surface_get_material(si))
+		mi.mesh = out
+		for si in mats.size():
+			if mi.get_surface_override_material(si) == null and mats[si] != src.surface_get_material(si):
+				mi.set_surface_override_material(si, mats[si])
+	# The front wheel rides on the fork lowers; the levers on the handlebars; the rear wheel on
+	# the swingarm.
+	for n in [front_wheel]:
+		if n:
+			var g: Transform3D = n.transform
+			n.get_parent().remove_child(n)
+			fork_slider.add_child(n)
+			n.transform = Transform3D(Basis(), -_axis_o) * g
+	for n in [brake_lever, clutch_lever]:
+		if n:
+			var g2: Transform3D = n.transform
+			n.get_parent().remove_child(n)
+			steer_pivot.add_child(n)
+			n.transform = Transform3D(Basis(), -_axis_o) * g2
 	if rear_wheel:
-		rear_wheel.position = rear_hub + Vector3(0, clampf(m, -0.03, 0.07), 0)
+		var g3 := rear_wheel.transform
+		rear_wheel.get_parent().remove_child(rear_wheel)
+		swingarm.add_child(rear_wheel)
+		rear_wheel.transform = Transform3D(Basis(), -_swing_pivot) * g3
+	_front_wheel_rest = front_wheel.position if front_wheel else Vector3.ZERO
+
+var _front_wheel_rest := Vector3.ZERO
+
+## Steering angle (rad, + = bars turned right / front wheel pointing right) about the steering axis.
+func set_steer(a: float) -> void:
+	steer_angle = a
+	if steer_pivot:
+		steer_pivot.basis = Basis(_axis_d, -a)
+
+## Transform (bike leaning frame) that the handlebars currently have relative to straight ahead:
+## the rider's hands follow it.
+func steer_xform() -> Transform3D:
+	if steer_pivot == null:
+		return Transform3D.IDENTITY
+	var r := Basis(_axis_d, -steer_angle)
+	return Transform3D(r, _axis_o - r * _axis_o)
 
 ## Lean (roll) in radians, positive = lean right.
 func set_lean(angle: float) -> void:

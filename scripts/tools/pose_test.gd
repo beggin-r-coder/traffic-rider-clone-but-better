@@ -75,6 +75,30 @@ func run(dir: String) -> void:
 			print("[posenum] chain", line)
 		get_tree().quit()
 		return
+	if Game.has_flag("rigdemo"):
+		# Neutral vs bars turned 20 deg + fork compressed 6 cm + rear compressed 5 cm.
+		var k := 0
+		for state in [[0.0, 0.0, 0.0], [deg_to_rad(20.0), 0.06, 0.05]]:
+			bike.set_steer(state[0])
+			bike.set_front_compression(state[1])
+			bike.set_rear_compression(state[2])
+			rider.bars_xf = bike.steer_xform()
+			rider.speed = 8.0
+			for i in 40:
+				rider.update_pose(1.0 / 30.0)
+			rider.visible = not Game.has_flag("norider")
+			var hub: Vector3 = bike.front_hub
+			var rh: Vector3 = bike.rear_hub
+			for v in [["top", Vector3(0.0, 2.0, -0.45), Vector3(0, 0.9, -0.45)], ["side", Vector3(2.6, 0.7, -0.1), Vector3(0, 0.55, -0.1)],
+					["fork", hub + Vector3(1.3, 0.35, 0.0), hub + Vector3(0, 0.3, 0.05)], ["swing", rh + Vector3(1.3, 0.2, -0.3), rh + Vector3(0, 0.1, -0.3)]]:
+				cam.fov = 34.0
+				cam.global_transform = Transform3D(Basis(), v[1]).looking_at(v[2], Vector3.FORWARD if v[0] == "top" else Vector3.UP)
+				await RenderingServer.frame_post_draw
+				await RenderingServer.frame_post_draw
+				get_viewport().get_texture().get_image().save_png("%s/rig_%d_%s.png" % [dir, k, v[0]])
+			k += 1
+		get_tree().quit()
+		return
 	if Game.has_flag("legtest"):
 		# Heavy braking from 130 km/h into a left bend, lean building after 1.2 s; then a case where
 		# the brake is released early (cancellation). Prints phase changes and the dangle weight.

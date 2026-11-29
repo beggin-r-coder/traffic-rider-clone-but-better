@@ -243,6 +243,7 @@ var _fp_arms: Array[MeshInstance3D] = []   # forearm+glove-only copies, shown in
 ## First person: show only the forearms and gloves (separate meshes built from the suit by bone
 ## weights), hide everything else: head, torso, shoulders, upper arms, legs. No fading, no seams.
 var first_person := false
+var bars_xf := Transform3D.IDENTITY    # handlebar steering transform (bike leaning frame)
 ## Cockpit camera position (bike leaning frame), set by Rider each frame.
 var fp_cam_local := Vector3(0, 1.3, 0.35)
 
@@ -757,8 +758,9 @@ func _pose_arm(side: float) -> void:
 	var arm: int = sd["arm"]
 	var fore: int = sd["fore"]
 	var hand: int = sd["hand"]
-	var gi := _sk(Vector3(GRIP_IN.x * side, GRIP_IN.y, GRIP_IN.z))
-	var go := _sk(Vector3(GRIP_OUT.x * side, GRIP_OUT.y, GRIP_OUT.z))
+	# Grips follow the handlebars as they steer (bars_xf from BikeVisual.steer_xform()).
+	var gi := _sk(bars_xf * Vector3(GRIP_IN.x * side, GRIP_IN.y, GRIP_IN.z))
+	var go := _sk(bars_xf * Vector3(GRIP_OUT.x * side, GRIP_OUT.y, GRIP_OUT.z))
 	var axis := (go - gi).normalized()            # along the grip, pointing outwards
 	var center := gi.lerp(go, 0.48)
 	var up := Vector3.UP
@@ -863,7 +865,7 @@ func _pose_arm(side: float) -> void:
 	var lv_b := Vector3(LEVER_IN.x * side, LEVER_IN.y, LEVER_IN.z).lerp(Vector3(LEVER_OUT.x * side, LEVER_OUT.y, LEVER_OUT.z), 0.42)
 	var piv := BikeVisual.lever_pivot(def, side)
 	lv_b = piv + BikeVisual.lever_basis(def, side, pull) * (lv_b - piv)
-	var lever_c := _sk(lv_b)
+	var lever_c := _sk(bars_xf * lv_b)
 	if side > 0:
 		lever_pull = pull
 	else:

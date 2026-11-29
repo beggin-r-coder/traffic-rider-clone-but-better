@@ -72,6 +72,8 @@ const LIST := [
 		"mirror_cam": Vector3(0.0, 1.13, -0.25),
 		# H2: wide bars and a big, heavy bike: arms wider, elbows out, a slightly more upright upper body
 		"posture": {"crouch": -2.0, "elbow_out": 0.18, "reach": 0.02, "head": -3.0},
+		# Single-sided swingarm on the left; the silencer is on the right.
+		"parts": {"swing_x_max": 0.05, "steer_r_top": 0.47},
 		"exhaust_meshes": ["Mesh_0001_rip"],
 		"disc_meshes": ["Mesh_0014_rip"],
 	},
@@ -101,6 +103,13 @@ const LIST := [
 		"lever_pivot": Vector3(0.170, 0.884, -0.478),
 		"peg": Vector3(0.225, 0.37, 0.29), "seat": Vector3(0.0, 0.868, 0.37),
 		"dash": {"decal_mesh": "Dashboard_001", "style": "zx6r"},
+		# Named parts of this model for the steering assembly and the swingarm.
+		"parts": {
+			"steer_meshes": ["Front Transmission", "Steering Wheel", "Sterring Wheel Holder", "Sterring Wheel Holder_001",
+				"Steerting Wheel Main Cyl", "Steering Wheel Plate", "Front Wing", "Front Wheel Holder", "Brake Pads",
+				"Brake Holder?", "Cup?", "Key Hole", "Cube"],
+			"swing_meshes": ["Rear Wheel Holder Left", "Rear Wheel Holder Right", "Rear Wheel Cover", "Chain", "Cube_001", "Plane_001"],
+		},
 		"mirror_cam": Vector3(0.0, 1.12, -0.25),
 		# ZX-6R: compact supersport: deepest crouch, elbows tucked in, head low behind the screen
 		"posture": {"crouch": 6.0, "elbow_out": -0.12, "reach": -0.03, "head": 3.0},
