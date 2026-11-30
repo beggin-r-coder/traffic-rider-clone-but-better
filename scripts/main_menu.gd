@@ -300,7 +300,7 @@ func _build_ui() -> void:
 	var fill := Control.new()
 	fill.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	bottom.add_child(fill)
-	var credit := _text("R1: \"2022 Yamaha R1\" by Hari (Sketchfab)  ·  Kawasaki + biker models: user supplied", F_BODY, 12, Color(1, 1, 1, 0.35))
+	var credit := _text("R1: \"2022 Yamaha R1\" by Hari (Sketchfab)  ·  Kawasaki + biker models: user supplied  ·  City: \"Cyberpunk City\" and \"city\" by golukumar (Sketchfab, CC-BY 4.0)", F_BODY, 12, Color(1, 1, 1, 0.35))
 	credit.add_theme_constant_override("outline_size", 0)
 	bottom.add_child(credit)
 

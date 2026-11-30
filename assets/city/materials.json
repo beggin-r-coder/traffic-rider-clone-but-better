@@ -1,0 +1,1028 @@
+{
+ "hk__material_041": {
+  "layer": 0,
+  "tint": [
+   1,
+   1,
+   1
+  ],
+  "emit": 0.0
+ },
+ "hk__material_041_0": {
+  "layer": 1,
+  "tint": [
+   1,
+   1,
+   1
+  ],
+  "emit": 0.0
+ },
+ "hk__material_041_1": {
+  "layer": 2,
+  "tint": [
+   1,
+   1,
+   1
+  ],
+  "emit": 0.0
+ },
+ "hk__material_041_10": {
+  "layer": 3,
+  "tint": [
+   1,
+   1,
+   1
+  ],
+  "emit": 0.0
+ },
+ "hk__material_041_11": {
+  "layer": 4,
+  "tint": [
+   1,
+   1,
+   1
+  ],
+  "emit": 0.0
+ },
+ "hk__material_041_12": {
+  "layer": 5,
+  "tint": [
+   1,
+   1,
+   1
+  ],
+  "emit": 0.0
+ },
+ "hk__material_041_13": {
+  "layer": 6,
+  "tint": [
+   1,
+   1,
+   1
+  ],
+  "emit": 0.0
+ },
+ "hk__material_041_14": {
+  "layer": 7,
+  "tint": [
+   1,
+   1,
+   1
+  ],
+  "emit": 0.0
+ },
+ "hk__material_041_15": {
+  "layer": 8,
+  "tint": [
+   1,
+   1,
+   1
+  ],
+  "emit": 0.0
+ },
+ "hk__material_041_16": {
+  "layer": 9,
+  "tint": [
+   1,
+   1,
+   1
+  ],
+  "emit": 0.0
+ },
+ "hk__material_041_17": {
+  "layer": 10,
+  "tint": [
+   1,
+   1,
+   1
+  ],
+  "emit": 0.0
+ },
+ "hk__material_041_18": {
+  "layer": 11,
+  "tint": [
+   1,
+   1,
+   1
+  ],
+  "emit": 0.0
+ },
+ "hk__material_041_19": {
+  "layer": 12,
+  "tint": [
+   1,
+   1,
+   1
+  ],
+  "emit": 0.0
+ },
+ "hk__material_041_2": {
+  "layer": 13,
+  "tint": [
+   1,
+   1,
+   1
+  ],
+  "emit": 0.0
+ },
+ "hk__material_041_20": {
+  "layer": 14,
+  "tint": [
+   1,
+   1,
+   1
+  ],
+  "emit": 0.0
+ },
+ "hk__material_041_21": {
+  "layer": 15,
+  "tint": [
+   1,
+   1,
+   1
+  ],
+  "emit": 0.0
+ },
+ "hk__material_041_22": {
+  "layer": 16,
+  "tint": [
+   1,
+   1,
+   1
+  ],
+  "emit": 0.0
+ },
+ "hk__material_041_23": {
+  "layer": 17,
+  "tint": [
+   1,
+   1,
+   1
+  ],
+  "emit": 0.0
+ },
+ "hk__material_041_24": {
+  "layer": 18,
+  "tint": [
+   1,
+   1,
+   1
+  ],
+  "emit": 0.0
+ },
+ "hk__material_041_25": {
+  "layer": 19,
+  "tint": [
+   1,
+   1,
+   1
+  ],
+  "emit": 0.8
+ },
+ "hk__material_041_26": {
+  "layer": 20,
+  "tint": [
+   1,
+   1,
+   1
+  ],
+  "emit": 0.0
+ },
+ "hk__material_041_27": {
+  "layer": 21,
+  "tint": [
+   1,
+   1,
+   1
+  ],
+  "emit": 0.0
+ },
+ "hk__material_041_28": {
+  "layer": 22,
+  "tint": [
+   1,
+   1,
+   1
+  ],
+  "emit": 0.0
+ },
+ "hk__material_041_29": {
+  "layer": 23,
+  "tint": [
+   1,
+   1,
+   1
+  ],
+  "emit": 0.0
+ },
+ "hk__material_041_3": {
+  "layer": 24,
+  "tint": [
+   1,
+   1,
+   1
+  ],
+  "emit": 0.0
+ },
+ "hk__material_041_30": {
+  "layer": 25,
+  "tint": [
+   1,
+   1,
+   1
+  ],
+  "emit": 0.9
+ },
+ "hk__material_041_31": {
+  "layer": 26,
+  "tint": [
+   1,
+   1,
+   1
+  ],
+  "emit": 0.9
+ },
+ "hk__material_041_32": {
+  "layer": 27,
+  "tint": [
+   1,
+   1,
+   1
+  ],
+  "emit": 0.0
+ },
+ "hk__material_041_33": {
+  "layer": 28,
+  "tint": [
+   1,
+   1,
+   1
+  ],
+  "emit": 0.0
+ },
+ "hk__material_041_34": {
+  "layer": 29,
+  "tint": [
+   1,
+   1,
+   1
+  ],
+  "emit": 0.0
+ },
+ "hk__material_041_35": {
+  "layer": 30,
+  "tint": [
+   1,
+   1,
+   1
+  ],
+  "emit": 0.0
+ },
+ "hk__material_041_36": {
+  "layer": 31,
+  "tint": [
+   1,
+   1,
+   1
+  ],
+  "emit": 0.0
+ },
+ "hk__material_041_37": {
+  "layer": 32,
+  "tint": [
+   1,
+   1,
+   1
+  ],
+  "emit": 0.0
+ },
+ "hk__material_041_38": {
+  "layer": 33,
+  "tint": [
+   1,
+   1,
+   1
+  ],
+  "emit": 0.0
+ },
+ "hk__material_041_39": {
+  "layer": 34,
+  "tint": [
+   1,
+   1,
+   1
+  ],
+  "emit": 0.0
+ },
+ "hk__material_041_4": {
+  "layer": 35,
+  "tint": [
+   1,
+   1,
+   1
+  ],
+  "emit": 0.0
+ },
+ "hk__material_041_40": {
+  "layer": 36,
+  "tint": [
+   1,
+   1,
+   1
+  ],
+  "emit": 0.0
+ },
+ "hk__material_041_41": {
+  "layer": 37,
+  "tint": [
+   1,
+   1,
+   1
+  ],
+  "emit": 0.0
+ },
+ "hk__material_041_42": {
+  "layer": 38,
+  "tint": [
+   1,
+   1,
+   1
+  ],
+  "emit": 0.0
+ },
+ "hk__material_041_43": {
+  "layer": 39,
+  "tint": [
+   1,
+   1,
+   1
+  ],
+  "emit": 0.0
+ },
+ "hk__material_041_44": {
+  "layer": 40,
+  "tint": [
+   1,
+   1,
+   1
+  ],
+  "emit": 0.0
+ },
+ "hk__material_041_45": {
+  "layer": 41,
+  "tint": [
+   1,
+   1,
+   1
+  ],
+  "emit": 0.0
+ },
+ "hk__material_041_46": {
+  "layer": 42,
+  "tint": [
+   1,
+   1,
+   1
+  ],
+  "emit": 0.0
+ },
+ "hk__material_041_47": {
+  "layer": 43,
+  "tint": [
+   1,
+   1,
+   1
+  ],
+  "emit": 0.0
+ },
+ "hk__material_041_48": {
+  "layer": 44,
+  "tint": [
+   1,
+   1,
+   1
+  ],
+  "emit": 0.0
+ },
+ "hk__material_041_49": {
+  "layer": 45,
+  "tint": [
+   1,
+   1,
+   1
+  ],
+  "emit": 0.0
+ },
+ "hk__material_041_5": {
+  "layer": 46,
+  "tint": [
+   1,
+   1,
+   1
+  ],
+  "emit": 0.0
+ },
+ "hk__material_041_50": {
+  "layer": 47,
+  "tint": [
+   1,
+   1,
+   1
+  ],
+  "emit": 0.0
+ },
+ "hk__material_041_51": {
+  "layer": 48,
+  "tint": [
+   1,
+   1,
+   1
+  ],
+  "emit": 0.0
+ },
+ "hk__material_041_52": {
+  "layer": 49,
+  "tint": [
+   1,
+   1,
+   1
+  ],
+  "emit": 0.0
+ },
+ "hk__material_041_53": {
+  "layer": 50,
+  "tint": [
+   1,
+   1,
+   1
+  ],
+  "emit": 0.0
+ },
+ "hk__material_041_54": {
+  "layer": 51,
+  "tint": [
+   1,
+   1,
+   1
+  ],
+  "emit": 0.0
+ },
+ "hk__material_041_55": {
+  "layer": 52,
+  "tint": [
+   1,
+   1,
+   1
+  ],
+  "emit": 0.0
+ },
+ "hk__material_041_56": {
+  "layer": 53,
+  "tint": [
+   1,
+   1,
+   1
+  ],
+  "emit": 0.0
+ },
+ "hk__material_041_57": {
+  "layer": 54,
+  "tint": [
+   1,
+   1,
+   1
+  ],
+  "emit": 0.0
+ },
+ "hk__material_041_58": {
+  "layer": 55,
+  "tint": [
+   1,
+   1,
+   1
+  ],
+  "emit": 0.0
+ },
+ "hk__material_041_59": {
+  "layer": 56,
+  "tint": [
+   1,
+   1,
+   1
+  ],
+  "emit": 0.0
+ },
+ "hk__material_041_6": {
+  "layer": 57,
+  "tint": [
+   1,
+   1,
+   1
+  ],
+  "emit": 0.0
+ },
+ "hk__material_041_60": {
+  "layer": 58,
+  "tint": [
+   1,
+   1,
+   1
+  ],
+  "emit": 0.8
+ },
+ "hk__material_041_61": {
+  "layer": 59,
+  "tint": [
+   1,
+   1,
+   1
+  ],
+  "emit": 1.4
+ },
+ "hk__material_041_62": {
+  "layer": 60,
+  "tint": [
+   1,
+   1,
+   1
+  ],
+  "emit": 1.4
+ },
+ "hk__material_041_63": {
+  "layer": 61,
+  "tint": [
+   1,
+   1,
+   1
+  ],
+  "emit": 0.0
+ },
+ "hk__material_041_64": {
+  "layer": 62,
+  "tint": [
+   1,
+   1,
+   1
+  ],
+  "emit": 0.0
+ },
+ "hk__material_041_65": {
+  "layer": 63,
+  "tint": [
+   1,
+   1,
+   1
+  ],
+  "emit": 0.0
+ },
+ "hk__material_041_66": {
+  "layer": 64,
+  "tint": [
+   1,
+   1,
+   1
+  ],
+  "emit": 2.0
+ },
+ "hk__material_041_67": {
+  "layer": 65,
+  "tint": [
+   1,
+   1,
+   1
+  ],
+  "emit": 0.0
+ },
+ "hk__material_041_68": {
+  "layer": 66,
+  "tint": [
+   1,
+   1,
+   1
+  ],
+  "emit": 0.0
+ },
+ "hk__material_041_69": {
+  "layer": 67,
+  "tint": [
+   1,
+   1,
+   1
+  ],
+  "emit": 0.0
+ },
+ "hk__material_041_7": {
+  "layer": 68,
+  "tint": [
+   1,
+   1,
+   1
+  ],
+  "emit": 0.0
+ },
+ "hk__material_041_70": {
+  "layer": 69,
+  "tint": [
+   1,
+   1,
+   1
+  ],
+  "emit": 1.4
+ },
+ "hk__material_041_71": {
+  "layer": 70,
+  "tint": [
+   1,
+   1,
+   1
+  ],
+  "emit": 0.0
+ },
+ "hk__material_041_72": {
+  "layer": 71,
+  "tint": [
+   1,
+   1,
+   1
+  ],
+  "emit": 0.0
+ },
+ "hk__material_041_73": {
+  "layer": 72,
+  "tint": [
+   1,
+   1,
+   1
+  ],
+  "emit": 1.2
+ },
+ "hk__material_041_74": {
+  "layer": 73,
+  "tint": [
+   1,
+   1,
+   1
+  ],
+  "emit": 0.0
+ },
+ "hk__material_041_75": {
+  "layer": 74,
+  "tint": [
+   1,
+   1,
+   1
+  ],
+  "emit": 0.0
+ },
+ "hk__material_041_76": {
+  "layer": 75,
+  "tint": [
+   1,
+   1,
+   1
+  ],
+  "emit": 0.0
+ },
+ "hk__material_041_77": {
+  "layer": 76,
+  "tint": [
+   1,
+   1,
+   1
+  ],
+  "emit": 0.0
+ },
+ "hk__material_041_78": {
+  "layer": 77,
+  "tint": [
+   1,
+   1,
+   1
+  ],
+  "emit": 0.0
+ },
+ "hk__material_041_79": {
+  "layer": 78,
+  "tint": [
+   1,
+   1,
+   1
+  ],
+  "emit": 0.0
+ },
+ "hk__material_041_8": {
+  "layer": 79,
+  "tint": [
+   1,
+   1,
+   1
+  ],
+  "emit": 0.0
+ },
+ "hk__material_041_80": {
+  "layer": 80,
+  "tint": [
+   1,
+   1,
+   1
+  ],
+  "emit": 0.0
+ },
+ "hk__material_041_81": {
+  "layer": 81,
+  "tint": [
+   1,
+   1,
+   1
+  ],
+  "emit": 0.0
+ },
+ "hk__material_041_82": {
+  "layer": 82,
+  "tint": [
+   1,
+   1,
+   1
+  ],
+  "emit": 0.0
+ },
+ "hk__material_041_83": {
+  "layer": 83,
+  "tint": [
+   1,
+   1,
+   1
+  ],
+  "emit": 0.0
+ },
+ "hk__material_041_84": {
+  "layer": 84,
+  "tint": [
+   1,
+   1,
+   1
+  ],
+  "emit": 0.0
+ },
+ "hk__material_041_85": {
+  "layer": 85,
+  "tint": [
+   1,
+   1,
+   1
+  ],
+  "emit": 0.0
+ },
+ "hk__material_041_86": {
+  "layer": 86,
+  "tint": [
+   1,
+   1,
+   1
+  ],
+  "emit": 0.0
+ },
+ "hk__material_041_87": {
+  "layer": 87,
+  "tint": [
+   1,
+   1,
+   1
+  ],
+  "emit": 0.8
+ },
+ "hk__material_041_88": {
+  "layer": 88,
+  "tint": [
+   1,
+   1,
+   1
+  ],
+  "emit": 0.8
+ },
+ "hk__material_041_89": {
+  "layer": 89,
+  "tint": [
+   1,
+   1,
+   1
+  ],
+  "emit": 0.0
+ },
+ "hk__material_041_9": {
+  "layer": 90,
+  "tint": [
+   1,
+   1,
+   1
+  ],
+  "emit": 0.0
+ },
+ "hk__material_041_90": {
+  "layer": 91,
+  "tint": [
+   1,
+   1,
+   1
+  ],
+  "emit": 0.0
+ },
+ "hk__material_041_91": {
+  "layer": 92,
+  "tint": [
+   1,
+   1,
+   1
+  ],
+  "emit": 0.0
+ },
+ "hk__material_041_92": {
+  "layer": 93,
+  "tint": [
+   1,
+   1,
+   1
+  ],
+  "emit": 0.0
+ },
+ "hk__material_041_93": {
+  "layer": 94,
+  "tint": [
+   1,
+   1,
+   1
+  ],
+  "emit": 0.0
+ },
+ "hk__material_041_94": {
+  "layer": 95,
+  "tint": [
+   1,
+   1,
+   1
+  ],
+  "emit": 0.0
+ },
+ "hk__material_041_95": {
+  "layer": 96,
+  "tint": [
+   1,
+   1,
+   1
+  ],
+  "emit": 0.0
+ },
+ "hk__material_041_96": {
+  "layer": 97,
+  "tint": [
+   1,
+   1,
+   1
+  ],
+  "emit": 0.0
+ },
+ "hk__material_041_97": {
+  "layer": 98,
+  "tint": [
+   1,
+   1,
+   1
+  ],
+  "emit": 0.0
+ },
+ "hk__Merged_materials": {
+  "layer": 255,
+  "tint": [
+   0.6,
+   0.6,
+   0.6
+  ],
+  "emit": 0.0
+ },
+ "cy__Material.004": {
+  "layer": 100,
+  "tint": [
+   1,
+   1,
+   1
+  ],
+  "emit": 0.0
+ },
+ "cy__Material.009": {
+  "layer": 100,
+  "tint": [
+   1,
+   1,
+   1
+  ],
+  "emit": 0.0
+ },
+ "cy__Material.005": {
+  "layer": 101,
+  "tint": [
+   1,
+   1,
+   1
+  ],
+  "emit": 0.0
+ },
+ "cy__Material.001": {
+  "layer": 102,
+  "tint": [
+   1,
+   1,
+   1
+  ],
+  "emit": 1.6
+ },
+ "cy__Material.007": {
+  "layer": 103,
+  "tint": [
+   1,
+   1,
+   1
+  ],
+  "emit": 1.8
+ },
+ "cy__Material.002": {
+  "layer": 102,
+  "tint": [
+   1,
+   1,
+   1
+  ],
+  "emit": 1.8
+ },
+ "cy__Material.008": {
+  "layer": 103,
+  "tint": [
+   1,
+   1,
+   1
+  ],
+  "emit": 1.8
+ },
+ "cy__chrom": {
+  "layer": 255,
+  "tint": [
+   0.45,
+   0.48,
+   0.52
+  ],
+  "emit": 0.0
+ },
+ "cy__Material.006": {
+  "layer": 255,
+  "tint": [
+   0.3,
+   0.42,
+   0.58
+  ],
+  "emit": 0.0
+ },
+ "cy__glass_01": {
+  "layer": 255,
+  "tint": [
+   0.1,
+   0.11,
+   0.15
+  ],
+  "emit": 0.0
+ },
+ "cy__metal_black": {
+  "layer": 255,
+  "tint": [
+   0.06,
+   0.06,
+   0.07
+  ],
+  "emit": 0.0
+ },
+ "cy__metal_gray": {
+  "layer": 255,
+  "tint": [
+   0.22,
+   0.24,
+   0.27
+  ],
+  "emit": 0.0
+ },
+ "cy__advertising_screens_texture_01": {
+  "layer": 255,
+  "tint": [
+   0.18,
+   0.18,
+   0.19
+  ],
+  "emit": 0.0
+ },
+ "cy__Material.003": {
+  "layer": 255,
+  "tint": [
+   0.2,
+   0.2,
+   0.21
+  ],
+  "emit": 0.0
+ }
+}

@@ -88,6 +88,12 @@ state from the animation side.
   stacks, reefs, sea cliff; coastal ground / sand-rock textures); Snow = snow field / snow
   textures, rock face, firs, rocks with a snow-cap shader (`shaders/rock_snow.gdshader`),
   snowbanks, and snowfall (`scripts/snowfall.gd`) when the weather is on.
+- **City kit:** buildings from two CC-BY Sketchfab scenes (credits in `assets/city/LICENSE.txt`),
+  split per building by `scripts/tools/city_kit_bake.gd` (`--dump`, bake, `--merge`), textures by
+  `tools/city_prep.py` (brands / faces replaced with generated art), one surface + auto LODs per
+  building, `shaders/city_kit.gdshader` (texture arrays, neon/screen emission, lit windows at
+  night, curtain-wall grid on untextured walls, wet look). `RouteKit._city_kit` places a front row
+  and a tower row with neon fascia strips and blade signs.
 - **Road:** sweepers with 150-280 m eased entries/exits (curvature smoothstepped, no kinks),
   radius 900 -> 380 m with distance, more S-bends, shorter straights. `Road.force_straight` for tests.
 - **Tyre smoke:** lit, soft (proximity-faded) particles with a baked 8x8 wispy-puff flipbook

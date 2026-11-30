@@ -1,0 +1,12 @@
+City building kit, derived from:
+
+"Cyberpunk City" (https://skfb.ly/pxSX9) by golukumar is licensed under Creative Commons
+Attribution (http://creativecommons.org/licenses/by/4.0/).
+
+"city" (https://skfb.ly/pH6zM) by golukumar is licensed under Creative Commons Attribution
+(http://creativecommons.org/licenses/by/4.0/).
+
+Changes: scenes split into individual buildings, rescaled, reduced for mobile, textures packed into
+arrays. All billboard / advertising atlases replaced with generated artwork using invented names;
+brand logos, real-person posters and a real skyline photo painted over or replaced; modelled brand
+lettering and the source neon signage removed (tools/city_prep.py, scripts/tools/city_kit_bake.gd).

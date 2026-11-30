@@ -34,7 +34,40 @@ static func _mesh(key: String) -> Mesh:
 		_meshes[key] = load(PROPS[key])
 	return _meshes[key]
 
+static var kit_mat: ShaderMaterial
+static var _kit: Array = []          # catalogue entries {path, w, d, h, src} + "mesh"
+static var _kit_seq := {}            # side -> {"s": next free s, "items": [[s_centre, idx, rot, e]]}
+static var _neon_mats: Array = []
+
+static func _load_kit() -> void:
+	if not _kit.is_empty() or not FileAccess.file_exists("res://assets/city/catalogue_cy.json"):
+		return
+	for src in ["cy", "hk"]:
+		var arr = JSON.parse_string(FileAccess.get_file_as_string("res://assets/city/catalogue_%s.json" % src))
+		for e in arr:
+			if ResourceLoader.exists(e["path"]):
+				e["mesh"] = load(e["path"])
+				_kit.append(e)
+	kit_mat = ShaderMaterial.new()
+	kit_mat.shader = preload("res://shaders/city_kit.gdshader")
+	kit_mat.set_shader_parameter("hk_tex", load("res://assets/city/hk_array.png"))
+	kit_mat.set_shader_parameter("cy_tex", load("res://assets/city/cy_array.png"))
+	for c in NEON_COLS:
+		var m := StandardMaterial3D.new()
+		m.albedo_color = c * 0.3
+		m.emission_enabled = true
+		m.emission = c
+		m.emission_energy_multiplier = 2.5
+		_neon_mats.append(m)
+
 static func ensure_materials(night: bool, wet: bool) -> void:
+	_load_kit()
+	if kit_mat:
+		kit_mat.set_shader_parameter("neon", 1.5 if (night or wet) else 0.45)
+		kit_mat.set_shader_parameter("windows", 0.9 if night else (0.25 if wet else 0.0))
+		kit_mat.set_shader_parameter("wet", 1.0 if wet else 0.0)
+		for m in _neon_mats:
+			(m as StandardMaterial3D).emission_energy_multiplier = 3.2 if (night or wet) else 1.2
 	if building_mat == null:
 		building_mat = ShaderMaterial.new()
 		building_mat.shader = preload("res://shaders/building.gdshader")
@@ -200,7 +233,10 @@ static func build_chunk(road: Road, route: int, s0: float, s1: float, rng: Rando
 	var root := Node3D.new()
 	match route:
 		Game.Route.CITY:
-			root.add_child(_city(road, s0, s1, rng))
+			if _kit.is_empty():
+				root.add_child(_city(road, s0, s1, rng))
+			else:
+				root.add_child(_city_kit(road, s0, s1))
 			# Street trees along the sidewalks.
 			root.add_child(Vegetation.build_chunk(road, s0, s1, rng, 1.0, quality > 0,
 					{"rows": [[3.4, 4.6, 13.0, [["tree_small_02_LOD0", 1.0, 1.25], ["searsia_lucida_a_LOD0", 1.1, 1.4]]]],
@@ -633,3 +669,113 @@ static func gantry(road: Road, route: int, s0: float, s1: float) -> Node3D:
 		lbl.double_sided = false
 		root.add_child(lbl)
 	return root
+
+# ------------------------------------------------------------------ city kit placement
+
+const NEON_COLS := [Color(1.0, 0.15, 0.55), Color(0.1, 0.85, 1.0), Color(1.0, 0.75, 0.1), Color(0.6, 0.3, 1.0), Color(0.2, 1.0, 0.5)]
+const SIGN_WORDS := ["KAIJU COLA", "NEON NOODLE", "VOLTEX", "HOTEL LUNA", "RAMEN 24H", "PIXEL CAFE", "ARCADE", "SYNTHWAVE",
+	"NOVA TECH", "KITSUNE", "ORBITAL", "SKYLINE", "LUMEN", "BAR", "OPEN", "ラーメン", "ホテル", "ネオン", "夜市", "カフェ"]
+
+## Buildings along both sides, placed one after another along the road (deterministic: the same
+## road gives the same street). Front row faces the sidewalk; a row of towers behind.
+static func _kit_items(road: Road, side: float, row: int, up_to: float) -> Array:
+	var key := side * 10.0 + row
+	if not _kit_seq.has(key):
+		_kit_seq[key] = {"s": -30.0 + row * 17.0, "items": [], "rng": RandomNumberGenerator.new()}
+		(_kit_seq[key]["rng"] as RandomNumberGenerator).seed = hash(Vector3(road.rng.seed, side, row))
+	var q: Dictionary = _kit_seq[key]
+	var r: RandomNumberGenerator = q["rng"]
+	while float(q["s"]) < up_to:
+		var idx := r.randi() % _kit.size()
+		var e: Dictionary = _kit[idx]
+		if row == 1 and float(e["h"]) < 70.0:
+			idx = r.randi() % _kit.size()
+			e = _kit[idx]
+		var w: float = e["w"]
+		var d: float = e["d"]
+		var rot := 0 if (d <= w or d < 40.0) else 1          # quarter turns
+		if r.randf() < 0.5:
+			rot += 2
+		var along := w if rot % 2 == 0 else d
+		var depth := d if rot % 2 == 0 else w
+		if row == 0 and depth > 75.0:
+			q["s"] = float(q["s"]) + 4.0
+			continue
+		var e_off := Road.RAIL_D + 7.0 + depth * 0.5
+		if row == 1:
+			e_off = Road.RAIL_D + 7.0 + 80.0 + depth * 0.5 + r.randf_range(0.0, 40.0)
+		var sc := float(q["s"]) + along * 0.5
+		(q["items"] as Array).append([sc, idx, rot, e_off, along, depth, r.randi()])
+		q["s"] = float(q["s"]) + along + r.randf_range(1.5, 7.0)
+	return q["items"]
+
+static func _city_kit(road: Road, s0: float, s1: float) -> Node3D:
+	var root := Node3D.new()
+	for side: float in [-1.0, 1.0]:
+		for row in [0, 1]:
+			for it in _kit_items(road, side, row, s1 + 200.0):
+				var sc: float = it[0]
+				if sc < s0 or sc >= s1:
+					continue
+				var e: Dictionary = _kit[it[1]]
+				var d: float = side * float(it[3])
+				var p := road.point(sc, d, road.terrain_offset(sc, d) - 0.3)
+				var yaw := road.yaw_at(sc)
+				var basis := Basis(Vector3.UP, -yaw) * Basis(Vector3.UP, PI * 0.5 * int(it[2]))
+				var mi := MeshInstance3D.new()
+				mi.mesh = e["mesh"]
+				mi.material_override = kit_mat
+				mi.transform = Transform3D(basis, p)
+				mi.visibility_range_end = 700.0 if row == 0 else 1100.0
+				root.add_child(mi)
+				if row == 0:
+					_neon_dress(root, road, sc, side, float(it[3]) - float(it[5]) * 0.5, float(it[4]), int(it[6]))
+	return root
+
+## Neon at street level on the road-facing front: a fascia strip, sometimes a vertical blade sign.
+static func _neon_dress(root: Node3D, road: Road, sc: float, side: float, e_front: float, along: float, seed: int) -> void:
+	var r := RandomNumberGenerator.new()
+	r.seed = seed
+	var yaw := road.yaw_at(sc)
+	var basis := Basis(Vector3.UP, -yaw)
+	var mat: Material = _neon_mats[r.randi() % _neon_mats.size()]
+	var strip := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = Vector3(0.12, 0.16, along * r.randf_range(0.5, 0.85))
+	strip.mesh = bm
+	strip.material_override = mat
+	strip.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var y := r.randf_range(3.6, 5.2)
+	strip.transform = Transform3D(basis, road.point(sc, side * (e_front - 0.3), y))
+	root.add_child(strip)
+	if r.randf() < 0.65:
+		var s2 := sc + r.randf_range(-along * 0.35, along * 0.35)
+		var col: Color = NEON_COLS[r.randi() % NEON_COLS.size()]
+		var blade := MeshInstance3D.new()
+		var bb := BoxMesh.new()
+		var bh := r.randf_range(4.0, 8.0)
+		bb.size = Vector3(1.3, bh, 0.25)
+		blade.mesh = bb
+		var bmat := StandardMaterial3D.new()
+		bmat.albedo_color = Color(0.03, 0.03, 0.05)
+		bmat.emission_enabled = true
+		bmat.emission = col * 0.25
+		blade.material_override = bmat
+		var pos := road.point(s2, side * (e_front - 0.9), 4.5 + bh * 0.5)
+		blade.transform = Transform3D(basis * Basis(Vector3.UP, PI * 0.5), pos)
+		root.add_child(blade)
+		var word: String = SIGN_WORDS[r.randi() % SIGN_WORDS.size()]
+		for face in [1.0, -1.0]:
+			var lbl := Label3D.new()
+			lbl.text = "\n".join(word.split("")) if word.length() <= 7 else word
+			lbl.font = preload("res://assets/fonts/InterDisplay-BlackItalic.otf") if word.unicode_at(0) < 256 else null
+			lbl.font_size = 72
+			lbl.pixel_size = 0.012 if word.length() <= 7 else 0.006
+			lbl.modulate = Color(col.r * 2.2, col.g * 2.2, col.b * 2.2)
+			lbl.outline_size = 0
+			lbl.double_sided = false
+			lbl.position = Vector3(0, 0, 0.14 * face)
+			lbl.rotation.y = 0.0 if face > 0 else PI
+			if word.length() > 7:
+				lbl.rotation.z = PI * 0.5
+			blade.add_child(lbl)

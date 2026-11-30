@@ -431,3 +431,9 @@ tool on any other recording (e.g. a licensed Yamaha R1 recording) to swap the ba
 
 Menus use Inter (SIL Open Font License 1.1), see `assets/fonts/LICENSE-Inter.txt`.
 The menu key art (`assets/ui/menu_bg.jpg`) is an in-game render graded with `tools/make_menu_bg.py`.
+
+## City buildings
+
+"Cyberpunk City" (https://skfb.ly/pxSX9) by golukumar is licensed under Creative Commons Attribution (http://creativecommons.org/licenses/by/4.0/).
+"city" (https://skfb.ly/pH6zM) by golukumar is licensed under Creative Commons Attribution (http://creativecommons.org/licenses/by/4.0/).
+Modified: split into buildings, reduced, all branded/advertising artwork replaced (see `assets/city/LICENSE.txt`).
