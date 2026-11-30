@@ -531,6 +531,8 @@ func _build_settings(parent: Control) -> void:
 		"GRAPHICS & SOUND": [
 			["cycle", "Graphics", ["Low", "Medium", "High"], func(): return Game.quality, func(i): Game.quality = i],
 			["slider", "Volume", 0.0, 1.0, func(): return Game.sfx_volume, func(x): Game.sfx_volume = x],
+			["cycle", "Motion blur", ["Off", "On"], func(): return 1 if Game.motion_blur else 0, func(i): Game.motion_blur = i == 1],
+			["cycle", "Distance blur", ["Off", "On"], func(): return 1 if Game.distance_blur else 0, func(i): Game.distance_blur = i == 1],
 		],
 	}
 	var body := Control.new()

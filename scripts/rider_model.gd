@@ -728,7 +728,7 @@ func update_pose(dt: float) -> void:
 	# --- pelvis on the seat, tilted forward; hang off the inside in corners ---
 	# Off the inside of the seat when hanging off; slid back for the tuck; shoved forward against the
 	# tank by braking, pressed back by acceleration.
-	var hip_target := _sk(SEAT) + up * float(prof["seat_lift"]) + Vector3(-_hang * 0.19, -absf(_hang) * 0.03, 0)
+	var hip_target := _sk(SEAT) + up * float(prof["seat_lift"]) + Vector3(-_hang * 0.27, -absf(_hang) * 0.03, 0)
 	hip_target += Vector3(0, -0.01 * _tuck, -0.05 * _tuck)
 	hip_target += Vector3(0, 0, 0.004 * maxf(-_surge, 0.0) - 0.002 * maxf(_surge, 0.0))
 	# Road texture through the seat: a small, irregular bob growing with speed.
@@ -922,7 +922,7 @@ func _target_pitch_extra(hips: int) -> float:
 	var l_arm := (_g[d["fore"]].origin - _g[d["arm"]].origin).length() + (_g[d["hand"]].origin - _g[d["fore"]].origin).length()
 	var grip := _sk(GRIP_IN.lerp(GRIP_OUT, 0.48))
 	# Tucked: shoulders down near the bars (elbows bent in); braking: arms near straight, braced.
-	var want := l_arm * (0.835 + _post("reach") - 0.085 * _crouch - 0.13 * _tuck + 0.07 * _situp - 0.08 * wheelie01) + 0.035   # wrist a few cm behind the grip centre
+	var want := l_arm * (0.8 + _post("reach") - 0.11 * _crouch - 0.13 * _tuck + 0.07 * _situp - 0.08 * wheelie01) + 0.035   # wrist a few cm behind the grip centre
 	var hp := _g[hips].origin
 	var sh := _g[d["arm"]].origin
 	# Chest, upper chest and neck: they must stay a body-thickness above the tank / seat, so the
@@ -1164,7 +1164,7 @@ func _pose_leg(side: float) -> void:
 	var ankle := ball - want_f * ball_len + Vector3.UP * 0.02
 	# Inside knee opens out towards the asphalt when hanging off.
 	var hg := clampf(absf(_hang), 0.0, 1.0)
-	var knee_out := -0.08 + float(_life_knee[side]) * (1.0 - hg) + inside * (hg * 0.85 + smoothstep(0.5, 1.0, hg) * 0.65) - (1.0 - inside) * hg * 0.05
+	var knee_out := -0.08 + float(_life_knee[side]) * (1.0 - hg) + inside * (hg * 0.62 + smoothstep(0.5, 1.0, hg) * 0.45) - (1.0 - inside) * hg * 0.05
 	# Inside foot pivots out on the peg as the knee opens.
 	if inside > 0.0:
 		want_f = (want_f + out * 0.35 * hg).normalized()
@@ -1194,7 +1194,7 @@ func _pose_leg(side: float) -> void:
 	var need_k := 0.0
 	if not _grid.is_empty() and _leg_clearance(up_leg, leg) < 0.0:
 		var lo_k := 0.0
-		var hi_k := 1.6
+		var hi_k := 3.0
 		for it in 7:
 			var mk := (lo_k + hi_k) * 0.5
 			_two_bone(up_leg, leg, foot, ankle, (pole + out * 0.4 * mk).normalized())

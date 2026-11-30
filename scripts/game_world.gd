@@ -362,6 +362,14 @@ func _build_environment() -> void:
 		sun.light_energy = 0.25 if night_r else 1.0
 		sun.light_color = Color(0.86, 0.9, 1.0)
 	we.environment = env
+	# Distance blur: soft depth of field far down the road (near and mid range stay sharp).
+	if Game.distance_blur:
+		var ca := CameraAttributesPractical.new()
+		ca.dof_blur_far_enabled = true
+		ca.dof_blur_far_distance = 130.0
+		ca.dof_blur_far_transition = 160.0
+		ca.dof_blur_amount = 0.06
+		we.camera_attributes = ca
 	add_child(we)
 	add_child(sun)
 	# Distant mountain silhouette ring that follows the camera.

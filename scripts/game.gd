@@ -28,6 +28,8 @@ var cam_pitch: float = -11.0          # degrees, negative = looking down
 var handling: int = 0                # 0 Assisted, 1 Advanced, 2 Simulation (RidingConfig presets)
 var camera_effects: float = 1.0       # 0..1 scales camera shake, FOV kicks, lean following
 var debug_overlay: bool = false       # riding telemetry overlay (F3)
+var motion_blur: bool = true      # speed blur on the screen sides (passing cars)
+var distance_blur: bool = true    # subtle depth of field far down the road
 var helmet_view: bool = false     # helmet visor frame over the cockpit view
 var assist: bool = true            # steering assist: auto-lean through road curves
 var sfx_volume: float = 0.9
@@ -77,6 +79,10 @@ func _ready() -> void:
 	if has_flag("time"):
 		var t := String(flag("time", "day"))
 		time_of_day = maxi(0, ["day", "sunset", "night", "cloudy"].find(t))
+	if has_flag("nomotionblur"):
+		motion_blur = false
+	if has_flag("nodistblur"):
+		distance_blur = false
 	if has_flag("route"):
 		route = maxi(0, ["forest", "city", "coast", "desert", "snow"].find(String(flag("route", "forest"))))
 	if has_flag("rain"):
@@ -194,6 +200,8 @@ func save() -> void:
 	c.set_value("settings", "button_sensitivity", button_sensitivity)
 	c.set_value("settings", "assist", assist)
 	c.set_value("settings", "helmet_view", helmet_view)
+	c.set_value("settings", "motion_blur", motion_blur)
+	c.set_value("settings", "distance_blur", distance_blur)
 	c.set_value("settings", "handling", handling)
 	c.set_value("settings", "camera_effects", camera_effects)
 	c.set_value("settings", "debug_overlay", debug_overlay)
@@ -228,6 +236,8 @@ func load_save() -> void:
 	button_sensitivity = c.get_value("settings", "button_sensitivity", button_sensitivity)
 	assist = c.get_value("settings", "assist", assist)
 	helmet_view = c.get_value("settings", "helmet_view", helmet_view)
+	motion_blur = c.get_value("settings", "motion_blur", motion_blur)
+	distance_blur = c.get_value("settings", "distance_blur", distance_blur)
 	handling = c.get_value("settings", "handling", handling)
 	camera_effects = c.get_value("settings", "camera_effects", camera_effects)
 	debug_overlay = c.get_value("settings", "debug_overlay", debug_overlay)

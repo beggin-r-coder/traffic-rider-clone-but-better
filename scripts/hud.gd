@@ -352,8 +352,10 @@ func refresh(dt: float) -> void:
 	var sfx_mat := speed_fx.material as ShaderMaterial
 	sfx_mat.set_shader_parameter("amount", clampf((r.kmh() - 170.0) / 110.0, 0.0, 1.0) if not r.is_crashed else 0.0)
 	sfx_mat.set_shader_parameter("aspect", vs.x / maxf(vs.y, 1.0))
-	var blur := clampf((r.kmh() - 190.0) / 130.0, 0.0, 1.0) if not r.is_crashed else 0.0
-	speed_blur.visible = Game.quality >= 1 and blur > 0.01
+	# Motion blur (Settings): the sides of the screen smear with speed, so the cars and scenery
+	# being passed streak by while the road ahead and the bike stay sharp.
+	var blur := clampf((r.kmh() - 90.0) / 170.0, 0.0, 1.0) if not r.is_crashed else 0.0
+	speed_blur.visible = Game.quality >= 1 and Game.motion_blur and blur > 0.01
 	if speed_blur.visible:
 		(speed_blur.material as ShaderMaterial).set_shader_parameter("amount", blur)
 	var la := absi(int(round(rad_to_deg(r.lean))))
