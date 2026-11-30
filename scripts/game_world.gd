@@ -69,6 +69,7 @@ func _ready() -> void:
 	road.name = "Road"
 	add_child(road)
 	road.lamps_on = night or Game.rain
+	road.route = Game.route
 	road.setup(Game.run_seed, two_way, night)
 	traffic = Traffic.new()
 	traffic.name = "Traffic"

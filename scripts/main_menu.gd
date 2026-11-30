@@ -162,6 +162,7 @@ var home: Control
 var bg: TextureRect
 var _shade: Control
 var _mode_btn: Button
+var _route_btn: Button
 var _time_btn: Button
 var _weather_btn: Button
 var _tab_pages: Array[Control] = []
@@ -257,6 +258,12 @@ func _build_ui() -> void:
 	var gar := _menu_button("GARAGE", "bike", false)
 	gar.pressed.connect(func(): _show_garage(true))
 	col.add_child(gar)
+	_route_btn = _menu_button("", "pin", false)
+	_route_btn.pressed.connect(func():
+		Game.route = (Game.route + 1) % Game.ROUTE_NAMES.size()
+		Game.save()
+		_update_ride_setup())
+	col.add_child(_route_btn)
 	_mode_btn = _menu_button("", "road", false)
 	_mode_btn.pressed.connect(func(): _select_mode((Game.mode + 1) % Game.MODE_NAMES.size()))
 	col.add_child(_mode_btn)
@@ -461,6 +468,7 @@ func _money(v: int) -> String:
 func _update_ride_setup() -> void:
 	if _mode_btn == null:
 		return
+	_route_btn.text = "ROUTE   " + String(Game.ROUTE_NAMES[Game.route]).to_upper()
 	_mode_btn.text = "MODE   " + String(Game.MODE_NAMES[Game.mode]).to_upper()
 	_time_btn.text = "TIME   " + String(Game.TIME_NAMES[Game.time_of_day]).to_upper()
 	(_time_btn.get_child(0) as MenuIcon).kind = "moon" if Game.time_of_day == Game.TimeOfDay.NIGHT else "sun"

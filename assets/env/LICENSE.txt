@@ -1,0 +1,2 @@
+Rock, boulder, dead quiver tree, dry branches and wild rooibos bush models and textures:
+Poly Haven (https://polyhaven.com), CC0 1.0. Reduced for mobile by scripts/tools/env_bake.gd.

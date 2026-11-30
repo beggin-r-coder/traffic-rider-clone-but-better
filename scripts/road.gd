@@ -18,6 +18,7 @@ const TERRAIN_W := 260.0
 
 var two_way := false
 var force_straight := false   # tests: no curves at all
+var route := 0                # Game.Route: scenery, terrain and road profile
 var night := false
 var lamps_on := false        # street lights lit (night or rain)
 var rng := RandomNumberGenerator.new()
@@ -55,6 +56,7 @@ func setup(seed_value: int, is_two_way: bool, is_night: bool) -> void:
 	night = is_night
 	_build_materials()
 	_build_props()
+	RouteKit.ensure_materials(is_night, false)
 	_segs.clear()
 	_seg_end = 0.0
 	# Long straight start so the player can get going.
@@ -109,7 +111,7 @@ func curvature_at(s: float) -> float:
 	return lerpf(g[2], g[3], t)
 
 func height_at(s: float) -> float:
-	var ramp := clampf(s / 600.0, 0.0, 1.0)
+	var ramp := clampf(s / 600.0, 0.0, 1.0) * RouteKit.height_scale(route)
 	return ramp * (7.0 * sin(s / 420.0) + 3.0 * sin(s / 173.0 + 1.3) + 1.2 * sin(s / 61.0 + 0.4))
 
 func grade_at(s: float) -> float:
@@ -162,6 +164,8 @@ func point(s: float, d: float, h: float = 0.0) -> Vector3:
 
 ## Terrain height relative to the road surface at (s, d).
 func terrain_offset(s: float, d: float) -> float:
+	if route != Game.Route.FOREST:
+		return RouteKit.terrain_offset(self, route, s, d)
 	var e := absf(d) - (RAIL_D + 1.0)
 	if e <= 0.0:
 		return -0.05
@@ -234,6 +238,8 @@ func _build_chunk(k: int) -> Node3D:
 	# --- terrain both sides ---
 	# Terrain only needs to reach just past the forest wall.
 	var tr := [RAIL_D + 0.4, RAIL_D + 2.0, RAIL_D + 4.5, RAIL_D + 9.0, RAIL_D + 16.0, RAIL_D + 24.0, RAIL_D + 33.0, RAIL_D + 45.0]
+	if route != Game.Route.FOREST:
+		tr = RouteKit.terrain_columns(route)
 	var tl := []
 	for x in tr:
 		tl.push_front(-x)
@@ -324,7 +330,10 @@ func _build_chunk(k: int) -> Node3D:
 
 	# --- dense roadside forest (baked Poly Haven impostors, one draw call per chunk) ---
 	var density: float = [0.55, 0.85, 1.0][clampi(Game.quality, 0, 2)]
-	node.add_child(Vegetation.build_chunk(self, s0, s1, crng, density, Game.quality > 0))
+	if route == Game.Route.FOREST:
+		node.add_child(Vegetation.build_chunk(self, s0, s1, crng, density, Game.quality > 0))
+	else:
+		node.add_child(RouteKit.build_chunk(self, route, s0, s1, crng, clampi(Game.quality, 0, 2)))
 	return node
 
 func _multimesh(mesh: Mesh, xforms: Array[Transform3D], mat: Material, shadows: bool) -> MultiMeshInstance3D:
@@ -376,12 +385,16 @@ func _terrain_mesh(ss: PackedFloat32Array, left: Array, right: Array) -> ArrayMe
 				var e := clampf((absf(d) - RAIL_D) / 120.0, 0.0, 1.0)
 				var nv := noise.get_noise_2d(ss[i] * 3.0, d * 3.0)
 				var c := Color(0.22, 0.42, 0.12).lerp(Color(0.36, 0.46, 0.16), 0.5 + 0.5 * nv)
-				if absf(d) < RAIL_D + 1.0:
-					c = Color(0.42, 0.40, 0.33)
-				# Shaded forest floor (moss, needles) under the trees.
-				var forest := clampf((absf(d) - RAIL_D - 2.0) / 5.0, 0.0, 1.0)
-				c = c.lerp(Color(0.09, 0.14, 0.05).lerp(Color(0.15, 0.12, 0.07), 0.5 + 0.5 * nv), forest)
-				c = c.lerp(c * 0.85, e * 0.6)
+				if route != Game.Route.FOREST:
+					var steep := absf(terrain_offset(ss[i], d + signf(d) * 2.0) - h) * 0.5
+					c = RouteKit.ground_color(route, d, h, nv, steep)
+				else:
+					if absf(d) < RAIL_D + 1.0:
+						c = Color(0.42, 0.40, 0.33)
+					# Shaded forest floor (moss, needles) under the trees.
+					var forest := clampf((absf(d) - RAIL_D - 2.0) / 5.0, 0.0, 1.0)
+					c = c.lerp(Color(0.09, 0.14, 0.05).lerp(Color(0.15, 0.12, 0.07), 0.5 + 0.5 * nv), forest)
+					c = c.lerp(c * 0.85, e * 0.6)
 				row.append([p, c])
 			grid.append(row)
 		for i in ss.size() - 1:
@@ -420,6 +433,7 @@ func _rail_mesh(ss: PackedFloat32Array, d: float, side: float) -> MeshInstance3D
 
 ## Rain: soak the roadside (terrain, guard rails).
 func set_wet(on: bool) -> void:
+	RouteKit.ensure_materials(night, on)
 	if not on:
 		return
 	_mat_terrain.set_shader_parameter("wetness", 1.0)

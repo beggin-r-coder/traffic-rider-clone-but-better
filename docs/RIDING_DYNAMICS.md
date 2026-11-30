@@ -72,6 +72,12 @@ state from the animation side.
   duller gloves. `--nosmooth` uses the original mesh. The bake also widens the knee and elbow
   weight blends (Laplacian smoothing of the child-bone share near the joint), so deep bends are
   round instead of pointed.
+- **Routes** (`Game.route`, menu ROUTE, `--route=forest|city|coast|desert`): `scripts/route_kit.gd`
+  builds per-chunk scenery: City (procedural buildings, `shaders/building.gdshader` with floors,
+  windows, glass, lit windows / shop fronts at night, skyline row), Coast (sea at a fixed level,
+  `shaders/sea.gdshader` with wave normals, sky reflection and shore foam; embankment, beach, rocky
+  slopes with trees), Desert (dunes, Poly Haven rocks / boulders / dead quiver trees / dry branches
+  reduced by `scripts/tools/env_bake.gd`, stratified sandstone buttes on the horizon).
 - **Road:** sweepers with 150-280 m eased entries/exits (curvature smoothstepped, no kinks),
   radius 900 -> 380 m with distance, more S-bends, shorter straights. `Road.force_straight` for tests.
 - **Tyre smoke:** lit, soft (proximity-faded) particles with a baked 8x8 wispy-puff flipbook

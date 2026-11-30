@@ -38,6 +38,11 @@ func _draw() -> void:
 			draw_colored_polygon(PackedVector2Array([o + Vector2(0.3, 0.42) * s, o + Vector2(0.62, 0.36) * s, o + Vector2(0.58, 0.5) * s, o + Vector2(0.36, 0.52) * s]), color)
 			draw_line(o + Vector2(0.62, 0.4) * s, o + Vector2(0.7, 0.26) * s, color, w, true)
 			draw_line(o + Vector2(0.64, 0.26) * s, o + Vector2(0.78, 0.26) * s, color, w, true)
+		"pin":
+			var top := o + Vector2(0.5, 0.36) * s
+			draw_colored_polygon(PackedVector2Array([top + Vector2(-0.27, 0.08) * s, o + Vector2(0.5, 0.92) * s, top + Vector2(0.27, 0.08) * s]), color)
+			draw_circle(top, s * 0.29, color)
+			draw_circle(top, s * 0.11, Color(0, 0, 0, 0.75))
 		"road":
 			draw_line(o + Vector2(0.38, 0.12) * s, o + Vector2(0.1, 0.9) * s, color, w, true)
 			draw_line(o + Vector2(0.62, 0.12) * s, o + Vector2(0.9, 0.9) * s, color, w, true)

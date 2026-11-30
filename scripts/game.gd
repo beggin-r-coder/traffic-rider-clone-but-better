@@ -10,6 +10,8 @@ enum TimeOfDay { DAY, SUNSET, NIGHT, CLOUDY }
 
 const MODE_NAMES := ["One-Way", "Two-Way", "Time Trial"]
 const TIME_NAMES := ["Day", "Sunset", "Night", "Cloudy"]
+enum Route { FOREST, CITY, COAST, DESERT }
+const ROUTE_NAMES := ["Forest", "City", "Coast", "Desert"]
 
 # --- settings (persisted) ---
 var steering: int = Steering.TILT
@@ -49,6 +51,7 @@ const UPGRADE_INFO := {
 # --- per-run configuration ---
 var mode: int = Mode.ONE_WAY
 var time_of_day: int = TimeOfDay.DAY
+var route: int = Route.FOREST
 var rain := false
 var run_seed: int = 0
 
@@ -74,6 +77,8 @@ func _ready() -> void:
 	if has_flag("time"):
 		var t := String(flag("time", "day"))
 		time_of_day = maxi(0, ["day", "sunset", "night", "cloudy"].find(t))
+	if has_flag("route"):
+		route = maxi(0, ["forest", "city", "coast", "desert"].find(String(flag("route", "forest"))))
 	if has_flag("rain"):
 		rain = str(flag("rain", "1")) not in ["0", "false"]
 	if has_flag("view"):
@@ -203,6 +208,7 @@ func save() -> void:
 	c.set_value("progress", "owned_bikes", owned_bikes)
 	c.set_value("run", "mode", mode)
 	c.set_value("run", "time_of_day", time_of_day)
+	c.set_value("run", "route", route)
 	c.set_value("run", "rain", rain)
 	c.save(SAVE_PATH)
 
@@ -240,6 +246,7 @@ func load_save() -> void:
 		upgrades[k] = int(up[k])
 	mode = c.get_value("run", "mode", mode)
 	time_of_day = c.get_value("run", "time_of_day", time_of_day)
+	route = c.get_value("run", "route", route)
 	rain = c.get_value("run", "rain", rain)
 
 func _start_pose_test() -> void:

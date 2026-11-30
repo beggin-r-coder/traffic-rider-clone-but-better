@@ -121,24 +121,31 @@ static func set_tint(c: Color) -> void:
 	material.set_shader_parameter("tint", c)
 
 ## Builds the vegetation for one chunk. `road` provides point()/terrain_offset().
-static func build_chunk(road: Road, s0: float, s1: float, rng: RandomNumberGenerator, density: float, shadows: bool) -> Node3D:
+## `opts` (other routes): rows (tree rows like ROWS), sides ([-1, 1]), undergrowth / grass / wall (bool).
+static func build_chunk(road: Road, s0: float, s1: float, rng: RandomNumberGenerator, density: float, shadows: bool, opts: Dictionary = {}) -> Node3D:
 	ensure_loaded()
 	var root := Node3D.new()
-	root.add_child(_trees(road, s0, s1, rng, density, shadows))
-	for n in _undergrowth(road, s0, s1, rng, density):
-		root.add_child(n)
-	root.add_child(_grass(road, s0, s1, rng, density))
-	root.add_child(_wall(road, s0, s1))
+	var sides: Array = opts.get("sides", [-1.0, 1.0])
+	var rows: Array = opts.get("rows", ROWS)
+	if not rows.is_empty():
+		root.add_child(_trees(road, s0, s1, rng, density, shadows, rows, sides))
+	if opts.get("undergrowth", true):
+		for n in _undergrowth(road, s0, s1, rng, density, sides):
+			root.add_child(n)
+	if opts.get("grass", true):
+		root.add_child(_grass(road, s0, s1, rng, density, sides))
+	if opts.get("wall", true):
+		root.add_child(_wall(road, s0, s1))
 	return root
 
-static func _trees(road: Road, s0: float, s1: float, rng: RandomNumberGenerator, density: float, shadows: bool) -> MultiMeshInstance3D:
+static func _trees(road: Road, s0: float, s1: float, rng: RandomNumberGenerator, density: float, shadows: bool, rows: Array = ROWS, sides: Array = [-1.0, 1.0]) -> MultiMeshInstance3D:
 	var xforms: Array[Transform3D] = []
 	var customs: Array[Color] = []
 	var atlas_h: float = _meta["atlas_h"]
 	var lo := Vector3(INF, INF, INF)
 	var hi := -lo
-	for side: float in [-1.0, 1.0]:
-		for row in ROWS:
+	for side: float in sides:
+		for row in rows:
 			var spacing: float = row[2] / maxf(density, 0.2)
 			var s := s0 + rng.randf() * spacing
 			while s < s1:
@@ -171,13 +178,13 @@ static func _trees(road: Road, s0: float, s1: float, rng: RandomNumberGenerator,
 	mmi.custom_aabb = AABB(lo - Vector3(8, 1, 8), (hi - lo) + Vector3(16, 4, 16))
 	return mmi
 
-static func _undergrowth(road: Road, s0: float, s1: float, rng: RandomNumberGenerator, density: float) -> Array:
+static func _undergrowth(road: Road, s0: float, s1: float, rng: RandomNumberGenerator, density: float, sides: Array = [-1.0, 1.0]) -> Array:
 	var per_mesh := {}
 	for row in UNDERGROWTH:
 		var variants := _variants(row[0])
 		if variants.is_empty():
 			continue
-		for side: float in [-1.0, 1.0]:
+		for side: float in sides:
 			var spacing: float = row[3] / maxf(density, 0.2)
 			var s := s0 + rng.randf() * spacing
 			while s < s1:
@@ -208,10 +215,10 @@ static func _undergrowth(road: Road, s0: float, s1: float, rng: RandomNumberGene
 		out.append(mmi)
 	return out
 
-static func _grass(road: Road, s0: float, s1: float, rng: RandomNumberGenerator, density: float) -> MultiMeshInstance3D:
+static func _grass(road: Road, s0: float, s1: float, rng: RandomNumberGenerator, density: float, sides: Array = [-1.0, 1.0]) -> MultiMeshInstance3D:
 	var xf: Array[Transform3D] = []
 	var cd: Array[Color] = []
-	for side: float in [-1.0, 1.0]:
+	for side: float in sides:
 		for band in GRASS:
 			var spacing: float = band[2] / maxf(density, 0.2)
 			var s := s0 + rng.randf() * spacing

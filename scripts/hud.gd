@@ -49,12 +49,6 @@ func setup(w) -> void:
 	th.default_font = preload("res://assets/fonts/Inter-SemiBold.otf")
 	root.theme = th
 	add_child(root)
-	# Fill the real visible area (phones wider than 16:9, tablets): re-fit on every resize.
-	var fit := func():
-		root.position = Vector2.ZERO
-		root.size = root.get_viewport_rect().size
-	get_viewport().size_changed.connect(fit)
-	fit.call()
 	_font = preload("res://assets/fonts/Inter-SemiBold.otf")
 	# Radial speed blur (first child: it samples the 3D frame). Off on low graphics.
 	speed_blur = ColorRect.new()
