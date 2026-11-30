@@ -5,7 +5,7 @@ extends Node
 ## the textures copied next to it). Run: godot --headless --path . res://scenes/env_bake.tscn
 
 const ASSETS := {
-	"rock_07": 1400, "rock_09": 1400, "rock_face_01": 1600, "namaqualand_boulder_04": 1800,
+	"rock_face_01": 1600, "namaqualand_boulder_04": 1800,
 	"dead_quiver_trunk": 2200, "dry_branches_medium_01": 1600,
 	"namaqualand_boulder_02": 1800, "namaqualand_boulder_05": 1800, "namaqualand_rocks_01": 2400,
 	"namaqualand_stones_01": 1600, "namaqualand_cliff_01": 2600,
@@ -62,9 +62,7 @@ func _bake(src: String, name: String, target: int) -> void:
 			var idx := im.get_surface_lod_indices(0, l)
 			if idx.size() / 3 >= want:
 				best = idx
-		var a2 := arr.duplicate()
-		a2[Mesh.ARRAY_INDEX] = best
-		a2[Mesh.ARRAY_TANGENT] = null
+		var a2 := _compact(arr, best)
 		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a2)
 		out.surface_set_material(out.get_surface_count() - 1, _material(name, mats[key]))
 		kept += best.size() / 3
@@ -72,6 +70,35 @@ func _bake(src: String, name: String, target: int) -> void:
 	ResourceSaver.save(out, path)
 	print("[envbake] %s: %d -> %d tris, aabb %s" % [name, total, kept, out.get_aabb()])
 	root.queue_free()
+
+## Keep only the vertices the (reduced) triangle list uses, re-indexed. Without this the saved mesh
+## still carries every vertex of the full-resolution scan.
+func _compact(arr: Array, idx: PackedInt32Array) -> Array:
+	var remap := {}
+	var order := PackedInt32Array()
+	var new_idx := PackedInt32Array()
+	new_idx.resize(idx.size())
+	for i in idx.size():
+		var v := idx[i]
+		if not remap.has(v):
+			remap[v] = order.size()
+			order.append(v)
+		new_idx[i] = remap[v]
+	var out := []
+	out.resize(Mesh.ARRAY_MAX)
+	var verts: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+	var nv := verts.size()
+	for t in [Mesh.ARRAY_VERTEX, Mesh.ARRAY_NORMAL, Mesh.ARRAY_TEX_UV, Mesh.ARRAY_TEX_UV2, Mesh.ARRAY_COLOR]:
+		var a = arr[t]
+		if a == null or a.size() != nv:
+			continue
+		var b = a.duplicate()
+		b.resize(order.size())
+		for k in order.size():
+			b[k] = a[order[k]]
+		out[t] = b
+	out[Mesh.ARRAY_INDEX] = new_idx
+	return out
 
 func _material(name: String, src: Material) -> StandardMaterial3D:
 	var d := "res://assets/env/%s/%s" % [name, name]
