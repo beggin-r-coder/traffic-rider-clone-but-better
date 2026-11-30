@@ -32,6 +32,10 @@ static func ensure_materials(night: bool, wet: bool) -> void:
 	if building_mat == null:
 		building_mat = ShaderMaterial.new()
 		building_mat.shader = preload("res://shaders/building.gdshader")
+		for k in 3:
+			var nm: String = ["brick_wall_02", "concrete_tile_facade", "concrete_wall_007"][k]
+			building_mat.set_shader_parameter("fac%d" % k, load(TEX + nm + "_diff.jpg"))
+			building_mat.set_shader_parameter("mean%d" % k, MEANS[nm])
 		sea_mat = ShaderMaterial.new()
 		sea_mat.shader = preload("res://shaders/sea.gdshader")
 		mesa_mat = StandardMaterial3D.new()
@@ -39,6 +43,12 @@ static func ensure_materials(night: bool, wet: bool) -> void:
 		mesa_mat.roughness = 0.95
 	building_mat.set_shader_parameter("night", 1.0 if night else 0.0)
 	building_mat.set_shader_parameter("wet", 1.0 if wet else 0.0)
+
+## Grass colour per route: green (forest), sun-bleached (coast), dry golden (desert).
+static func apply_tints(route: int) -> void:
+	Vegetation.ensure_loaded()
+	var g: Color = [Color(1, 1, 1), Color(1.0, 1.0, 1.0), Color(1.08, 1.0, 0.72), Color(1.45, 1.05, 0.5)][route]
+	Vegetation.grass_material.set_shader_parameter("tint", g)
 
 ## Coast / desert keep the road closer to level (the sea sits at a fixed height).
 static func height_scale(route: int) -> float:
@@ -78,28 +88,65 @@ static func ground_color(route: int, d: float, h: float, nv: float, steep: float
 	match route:
 		Game.Route.CITY:
 			if e < 7.5:
-				return Color(0.46, 0.46, 0.45).lerp(Color(0.52, 0.51, 0.49), 0.5 + 0.5 * nv)
-			return Color(0.3, 0.31, 0.32).lerp(Color(0.36, 0.36, 0.35), 0.5 + 0.5 * nv)
+				var sw := Color(0.33, 0.33, 0.32).lerp(Color(0.39, 0.38, 0.36), 0.5 + 0.5 * nv)
+				sw.a = 0.0
+				return sw
+			var pl := Color(0.3, 0.31, 0.32).lerp(Color(0.36, 0.36, 0.35), 0.5 + 0.5 * nv)
+			pl.a = 1.0
+			return pl
 		Game.Route.COAST:
 			if d > 0.0:
 				var rock := Color(0.3, 0.28, 0.25).lerp(Color(0.4, 0.37, 0.32), 0.5 + 0.5 * nv)
 				var sand := Color(0.62, 0.55, 0.42).lerp(Color(0.7, 0.63, 0.49), 0.5 + 0.5 * nv)
 				var wet_sand := Color(0.5, 0.45, 0.36)
 				if e < 3.0:
-					return Color(0.42, 0.40, 0.33)
+					return Color(0.42, 0.40, 0.33, 0.0)
 				var c := rock.lerp(sand, smoothstep(13.0, 18.0, e))
-				return c.lerp(wet_sand, smoothstep(24.0, 30.0, e))
+				c = c.lerp(wet_sand, smoothstep(24.0, 30.0, e))
+				c.a = smoothstep(12.0, 16.0, e)          # beach sand texture
+				return c
 			var grass := Color(0.2, 0.28, 0.11).lerp(Color(0.33, 0.35, 0.17), 0.5 + 0.5 * nv)
 			var cliff := Color(0.33, 0.3, 0.26).lerp(Color(0.42, 0.38, 0.32), 0.5 + 0.5 * nv)
 			if e < 2.0:
-				return Color(0.42, 0.40, 0.33)
-			return grass.lerp(cliff, clampf(steep * 1.6, 0.0, 1.0))
+				return Color(0.42, 0.40, 0.33, 0.0)
+			var g := grass.lerp(cliff, clampf(steep * 1.6, 0.0, 1.0))
+			g.a = 0.0
+			return g
 		Game.Route.DESERT:
 			if e < 2.0:
-				return Color(0.55, 0.47, 0.37)
+				return Color(0.55, 0.47, 0.37, 1.0)       # gravel shoulder (tex_b)
 			var sand := Color(0.62, 0.45, 0.29).lerp(Color(0.7, 0.53, 0.35), 0.5 + 0.5 * nv)
-			return sand.lerp(Color(0.52, 0.36, 0.23), clampf(steep * 1.4, 0.0, 1.0))
+			var ds := sand.lerp(Color(0.52, 0.36, 0.23), clampf(steep * 1.4, 0.0, 1.0))
+			ds.a = 0.0
+			return ds
 	return Color(0.4, 0.4, 0.4)
+
+const TEX := "res://assets/env/tex/"
+const MEANS := {
+	"aerial_grass_rock": Vector3(0.1726, 0.1224, 0.0242), "aerial_rocks_02": Vector3(0.1740, 0.1221, 0.0496),
+	"aerial_sand": Vector3(0.3588, 0.2670, 0.2275), "brick_wall_02": Vector3(0.3953, 0.3101, 0.2107),
+	"cliff_side": Vector3(0.2155, 0.0901, 0.0304), "coast_sand_01": Vector3(0.2313, 0.1758, 0.1092),
+	"concrete_pavers": Vector3(0.1409, 0.1144, 0.0878), "concrete_tile_facade": Vector3(0.0344, 0.0357, 0.0428),
+	"concrete_wall_007": Vector3(0.2626, 0.2284, 0.1587),
+}
+
+## Textured terrain material for a route: [flat A, flat B, steep] textures with scales (m).
+static func terrain_material(route: int) -> ShaderMaterial:
+	var cfg: Array = {
+		Game.Route.CITY: [["concrete_pavers", 2.4], ["concrete_pavers", 5.0], ["concrete_wall_007", 4.0]],
+		Game.Route.COAST: [["aerial_grass_rock", 9.0], ["coast_sand_01", 5.0], ["aerial_rocks_02", 9.0]],
+		Game.Route.DESERT: [["aerial_sand", 7.0], ["coast_sand_01", 3.0], ["cliff_side", 11.0]],
+	}[route]
+	var m := ShaderMaterial.new()
+	m.shader = preload("res://shaders/terrain_tex.gdshader")
+	for k in 3:
+		var nm: String = cfg[k][0]
+		var slot: String = ["a", "b", "s"][k]
+		m.set_shader_parameter("tex_" + slot, load(TEX + nm + "_diff.jpg"))
+		m.set_shader_parameter("nor_" + slot, load(TEX + nm + "_nor.jpg"))
+		m.set_shader_parameter("mean_" + slot, MEANS[nm])
+		m.set_shader_parameter("scale_" + slot, cfg[k][1])
+	return m
 
 ## Terrain columns (metres beyond the rail) for the open routes: out to the horizon.
 static func terrain_columns(route: int) -> Array:
@@ -114,6 +161,10 @@ static func build_chunk(road: Road, route: int, s0: float, s1: float, rng: Rando
 	match route:
 		Game.Route.CITY:
 			root.add_child(_city(road, s0, s1, rng))
+			# Street trees along the sidewalks.
+			root.add_child(Vegetation.build_chunk(road, s0, s1, rng, 1.0, quality > 0,
+					{"rows": [[3.4, 4.6, 13.0, [["tree_small_02_LOD0", 1.0, 1.25], ["searsia_lucida_a_LOD0", 1.1, 1.4]]]],
+					"undergrowth": false, "grass": false, "wall": false}))
 		Game.Route.COAST:
 			root.add_child(_sea(road, s0, s1))
 			_scatter(root, road, s0, s1, rng, [
@@ -124,27 +175,36 @@ static func build_chunk(road: Road, route: int, s0: float, s1: float, rng: Rando
 				["rock", 1.0, 14.0, 26.0, 8.0, 3.0, 7.0],
 			], quality)
 			var rows := [
-				[4.0, 14.0, 7.0, [["island_tree_02_LOD0", 0.9, 1.4], ["searsia_lucida_a_LOD0", 1.0, 1.6], ["tree_small_02_LOD0", 1.1, 1.6]]],
-				[14.0, 40.0, 9.0, [["island_tree_02_LOD0", 1.1, 1.6], ["tree_small_02_LOD0", 1.3, 1.9]]],
+				[3.0, 10.0, 4.0, [["island_tree_02_LOD0", 0.9, 1.4], ["searsia_lucida_a_LOD0", 1.0, 1.6], ["tree_small_02_LOD0", 1.1, 1.6], ["pine_sapling_small_a", 2.5, 4.0]]],
+				[10.0, 30.0, 4.5, [["island_tree_02_LOD0", 1.1, 1.7], ["tree_small_02_LOD0", 1.3, 1.9], ["searsia_lucida_a_LOD0", 1.3, 1.8]]],
+				[30.0, 60.0, 6.0, [["island_tree_02_LOD0", 1.3, 1.9], ["tree_small_02_LOD0", 1.5, 2.1]]],
 			]
 			root.add_child(Vegetation.build_chunk(road, s0, s1, rng, [0.55, 0.85, 1.0][quality], quality > 0,
-					{"rows": rows, "sides": [-1.0], "undergrowth": false, "grass": true, "wall": false}))
+					{"rows": rows, "sides": [-1.0], "undergrowth": true, "grass": true, "wall": false}))
+			# Beach grass on the embankment and rocks standing in the surf.
+			root.add_child(Vegetation.build_chunk(road, s0, s1, rng, [0.55, 0.85, 1.0][quality], false,
+					{"rows": [], "sides": [1.0], "undergrowth": false, "grass": true, "wall": false}))
+			_scatter(root, road, s0, s1, rng, [["boulder", 1.0, 30.0, 70.0, 22.0, 0.8, 2.2]], quality, RouteKit.SEA_Y - 0.6)
 		Game.Route.DESERT:
 			_scatter(root, road, s0, s1, rng, [
-				["boulder", 0.0, 6.0, 40.0, 24.0, 0.6, 1.8],
-				["rock_face", 0.0, 20.0, 90.0, 55.0, 1.0, 2.6],
-				["rock", 0.0, 2.0, 25.0, 10.0, 4.0, 10.0],
-				["pebble", 0.0, 1.0, 8.0, 3.5, 6.0, 14.0],
-				["quiver", 0.0, 6.0, 45.0, 26.0, 1.4, 2.6],
-				["branches", 0.0, 1.5, 18.0, 6.0, 0.7, 1.4],
+				["boulder", 0.0, 6.0, 60.0, 14.0, 0.5, 1.8],
+				["rock_face", 0.0, 18.0, 110.0, 30.0, 0.8, 2.6],
+				["rock", 0.0, 2.0, 30.0, 5.0, 4.0, 11.0],
+				["pebble", 0.0, 1.0, 10.0, 2.0, 6.0, 14.0],
+				["quiver", 0.0, 6.0, 60.0, 14.0, 1.4, 2.8],
+				["branches", 0.0, 1.5, 22.0, 3.0, 0.7, 1.5],
 			], quality)
 			root.add_child(_mesas(road, s0, s1, rng))
+			# Dry grass tufts on the verges.
+			root.add_child(Vegetation.build_chunk(road, s0, s1, rng, [0.45, 0.7, 0.85][quality], false,
+					{"rows": [], "undergrowth": false, "grass": true, "wall": false}))
+			root.add_child(_poles(road, s0, s1))
 	return root
 
 # ------------------------------------------------------------------ scattering
 
 ## rows: [prop, side (0 = both), e_min, e_max, spacing, scale_min, scale_max]
-static func _scatter(root: Node3D, road: Road, s0: float, s1: float, rng: RandomNumberGenerator, rows: Array, quality: int) -> void:
+static func _scatter(root: Node3D, road: Road, s0: float, s1: float, rng: RandomNumberGenerator, rows: Array, quality: int, abs_y: float = INF) -> void:
 	var dens: float = [0.5, 0.8, 1.0][quality]
 	var per := {}
 	for r in rows:
@@ -157,6 +217,8 @@ static func _scatter(root: Node3D, road: Road, s0: float, s1: float, rng: Random
 				var d: float = side * (Road.RAIL_D + e)
 				var sc: float = rng.randf_range(r[5], r[6])
 				var p := road.point(s, d, road.terrain_offset(s, d) - 0.12 * sc)
+				if abs_y != INF:
+					p.y = abs_y
 				var b := Basis(Vector3.UP, rng.randf() * TAU) * Basis(Vector3.RIGHT, rng.randf_range(-0.12, 0.12)) * Basis.from_scale(Vector3(sc, sc * rng.randf_range(0.8, 1.2), sc))
 				if not per.has(r[0]):
 					per[r[0]] = []
@@ -242,6 +304,37 @@ static func _box_along(st: SurfaceTool, road: Road, s_a: float, s_b: float, side
 		st.set_normal(Vector3.UP)
 		st.set_uv(Vector2(0.0, -1.0))
 		st.add_vertex(c[k] + up)
+	# Rooftop clutter: AC units / lift housings / water tanks (roof-coloured boxes).
+	var r := RandomNumberGenerator.new()
+	r.seed = hash(Vector2(s_a, side))
+	for k in r.randi_range(1, 4):
+		var u0 := r.randf_range(0.15, 0.75)
+		var v0 := r.randf_range(0.15, 0.75)
+		var bw := r.randf_range(1.5, 5.0)
+		var bd := r.randf_range(1.5, 4.0)
+		var bh := r.randf_range(1.0, 3.5)
+		var o: Vector3 = c[0].lerp(c[1], u0).lerp(c[3].lerp(c[2], u0), v0) + up
+		var ax: Vector3 = (c[1] - c[0]).normalized()
+		var az: Vector3 = (c[3] - c[0]).normalized()
+		_roof_box(st, o, ax * bw, az * bd, bh)
+
+static func _roof_box(st: SurfaceTool, o: Vector3, ax: Vector3, az: Vector3, h: float) -> void:
+	var p := [o, o + ax, o + ax + az, o + az]
+	var up := Vector3.UP * h
+	var centre: Vector3 = o + (ax + az) * 0.5
+	for i in 4:
+		var a: Vector3 = p[i]
+		var b: Vector3 = p[(i + 1) % 4]
+		var mid := (a + b) * 0.5 - centre
+		var n := Vector3(mid.x, 0.0, mid.z).normalized()
+		for v in [a, b + up, b, a, a + up, b + up]:
+			st.set_normal(n)
+			st.set_uv(Vector2(0.0, -1.0))
+			st.add_vertex(v)
+	for k in [0, 1, 2, 0, 2, 3]:
+		st.set_normal(Vector3.UP)
+		st.set_uv(Vector2(0.0, -1.0))
+		st.add_vertex(p[k] + up)
 
 # ------------------------------------------------------------------ coast
 
@@ -326,4 +419,155 @@ static func _mesas(road: Road, s0: float, s1: float, rng: RandomNumberGenerator)
 	mi.material_override = road._mat_terrain
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(mi)
+	return root
+
+# ------------------------------------------------------------------ desert power line
+
+const POLE_STEP := 48.0
+static var _pole_mesh: Mesh
+static var _pole_mat: StandardMaterial3D
+static var _wire_mat: StandardMaterial3D
+
+## Wooden telephone / power poles along the left verge with sagging wires between them. Pole k
+## stands at s = k * POLE_STEP; each chunk draws its poles and the spans that start in it.
+static func _poles(road: Road, s0: float, s1: float) -> Node3D:
+	var root := Node3D.new()
+	if _pole_mesh == null:
+		var b := Props.Builder.new()
+		_pole_mat = StandardMaterial3D.new()
+		_pole_mat.albedo_color = Color(0.33, 0.25, 0.18)
+		_pole_mat.roughness = 0.9
+		var cyl := CylinderMesh.new()
+		cyl.top_radius = 0.11
+		cyl.bottom_radius = 0.15
+		cyl.height = 9.0
+		cyl.radial_segments = 8
+		b.add(cyl, Transform3D(Basis(), Vector3(0, 4.5, 0)), _pole_mat)
+		var arm := BoxMesh.new()
+		arm.size = Vector3(2.2, 0.12, 0.12)
+		b.add(arm, Transform3D(Basis(), Vector3(0, 8.4, 0)), _pole_mat)
+		var ins := CylinderMesh.new()
+		ins.top_radius = 0.04
+		ins.bottom_radius = 0.05
+		ins.height = 0.18
+		var ins_mat := StandardMaterial3D.new()
+		ins_mat.albedo_color = Color(0.55, 0.6, 0.55)
+		for x in [-0.95, -0.35, 0.35, 0.95]:
+			b.add(ins, Transform3D(Basis(), Vector3(x, 8.55, 0)), ins_mat)
+		_pole_mesh = b.commit() if b.has_method("commit") else null
+		_wire_mat = StandardMaterial3D.new()
+		_wire_mat.albedo_color = Color(0.08, 0.08, 0.08)
+		_wire_mat.roughness = 0.6
+	var d := -(Road.RAIL_D + 6.0)
+	var k0 := int(ceil(s0 / POLE_STEP))
+	var k1 := int(floor((s1 - 0.001) / POLE_STEP))
+	var xfs: Array[Transform3D] = []
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for k in range(k0, k1 + 1):
+		var s := k * POLE_STEP
+		var p := road.point(s, d, road.terrain_offset(s, d) - 0.3)
+		var basis := Basis(Vector3.UP, road.yaw_at(s))
+		xfs.append(Transform3D(basis, p))
+		# Wires to the next pole (catenary-ish sag), 4 conductors.
+		var s2 := s + POLE_STEP
+		var p2 := road.point(s2, d, road.terrain_offset(s2, d) - 0.3)
+		var basis2 := Basis(Vector3.UP, road.yaw_at(s2))
+		for x in [-0.95, -0.35, 0.35, 0.95]:
+			var a := p + basis * Vector3(x, 8.62, 0)
+			var bb := p2 + basis2 * Vector3(x, 8.62, 0)
+			_wire(st, a, bb, 0.9, 0.012)
+	if not xfs.is_empty() and _pole_mesh:
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = _pole_mesh
+		mm.instance_count = xfs.size()
+		for i in xfs.size():
+			mm.set_instance_transform(i, xfs[i])
+		var mmi := MultiMeshInstance3D.new()
+		mmi.multimesh = mm
+		root.add_child(mmi)
+	var wmi := MeshInstance3D.new()
+	wmi.mesh = st.commit()
+	wmi.material_override = _wire_mat
+	wmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(wmi)
+	return root
+
+## A thin wire from a to b sagging by `sag` metres in the middle (flat ribbon facing up/side).
+static func _wire(st: SurfaceTool, a: Vector3, b: Vector3, sag: float, r: float) -> void:
+	var n := 8
+	var prev := a
+	for i in range(1, n + 1):
+		var t := float(i) / n
+		var p := a.lerp(b, t) + Vector3.DOWN * sag * 4.0 * t * (1.0 - t)
+		var dir := (p - prev).normalized()
+		var side := dir.cross(Vector3.UP).normalized() * r
+		var up := Vector3.UP * r
+		for off in [side, up]:
+			for v in [prev - off, p + off, prev + off, prev - off, p - off, p + off]:
+				st.set_normal(Vector3.UP)
+				st.add_vertex(v)
+		prev = p
+
+# ------------------------------------------------------------------ sign gantries (all routes)
+
+const GANTRY_STEP := 900.0
+const PLACES := [
+	["Pine Hollow", "Ridgeway", "North Lakes"],
+	["Downtown", "Harbor District", "Airport"],
+	["Bay Point", "Lighthouse Rd", "Marina"],
+	["Red Mesa", "Dry Springs", "Canyon Jct"],
+]
+static var _gantry_mat: StandardMaterial3D
+static var _sign_mat: StandardMaterial3D
+
+## Overhead steel gantry with green direction signs, every GANTRY_STEP metres.
+static func gantry(road: Road, route: int, s0: float, s1: float) -> Node3D:
+	var k := int(ceil((s0 - GANTRY_STEP * 0.5) / GANTRY_STEP))
+	var s := (k + 0.5) * GANTRY_STEP
+	if s < s0 or s >= s1 or s < 400.0:
+		return null
+	if _gantry_mat == null:
+		_gantry_mat = StandardMaterial3D.new()
+		_gantry_mat.albedo_color = Color(0.6, 0.62, 0.64)
+		_gantry_mat.metallic = 0.6
+		_gantry_mat.roughness = 0.45
+		_sign_mat = StandardMaterial3D.new()
+		_sign_mat.albedo_color = Color(0.02, 0.33, 0.16)
+		_sign_mat.roughness = 0.5
+	var root := Node3D.new()
+	var t := road.xform(s, 0.0)
+	root.transform = t
+	var span := (Road.RAIL_D + 0.8) * 2.0
+	var b := Props.Builder.new()
+	for side in [-1.0, 1.0]:
+		var post := BoxMesh.new()
+		post.size = Vector3(0.35, 7.2, 0.35)
+		b.add(post, Transform3D(Basis(), Vector3(side * span * 0.5, 3.6, 0)), _gantry_mat)
+	for y in [6.4, 7.1]:
+		var beam := BoxMesh.new()
+		beam.size = Vector3(span, 0.18, 0.18)
+		b.add(beam, Transform3D(Basis(), Vector3(0, y, 0)), _gantry_mat)
+	var names: Array = PLACES[route]
+	var lanes := [-5.4, 0.0, 5.4]
+	for i in 3:
+		var panel := BoxMesh.new()
+		panel.size = Vector3(4.6, 1.9, 0.12)
+		b.add(panel, Transform3D(Basis(), Vector3(lanes[i], 5.6, 0.2)), _sign_mat)
+	var mi := MeshInstance3D.new()
+	mi.mesh = b.commit()
+	root.add_child(mi)
+	for i in 3:
+		var lbl := Label3D.new()
+		lbl.text = "%s\n%s" % [String(names[i]).to_upper(), ["↖  EXIT %d" % (k % 40 + 10), "↑  %d km" % (k * 3 % 60 + 12), "%d km  ↗" % (k * 7 % 80 + 20)][i]]
+		lbl.font = preload("res://assets/fonts/Inter-SemiBold.otf")
+		lbl.font_size = 64
+		lbl.pixel_size = 0.0075
+		lbl.outline_size = 0
+		lbl.modulate = Color(0.95, 0.97, 0.95)
+		lbl.position = Vector3(lanes[i], 5.6, 0.27)
+		# Label3D faces local +Z = back down the road, towards the approaching rider.
+		lbl.double_sided = false
+		root.add_child(lbl)
 	return root

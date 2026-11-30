@@ -7,6 +7,14 @@ render_mode cull_disabled;
 
 uniform float night = 0.0;
 uniform float wet = 0.0;
+// Facade materials (Poly Haven, CC0): brick, concrete tiles, plaster/concrete; detail is
+// normalised by each texture's mean colour so the building tint sets the colour.
+uniform sampler2D fac0 : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D fac1 : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D fac2 : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform vec3 mean0 = vec3(0.4);
+uniform vec3 mean1 = vec3(0.04);
+uniform vec3 mean2 = vec3(0.26);
 
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 
@@ -30,7 +38,15 @@ void fragment() {
 		float ground = step(UV.y, 4.0);
 		in_win *= 1.0 - ground;
 		// Facade: concrete / stone with gentle variation and a dark plinth.
-		vec3 wall = tint * (0.85 + 0.2 * hash(id + seed));
+		float which = fract(seed * 11.0) * 3.0;
+		vec2 fuv = UV / 3.0;
+		vec3 tc = which < 1.0 ? texture(fac0, fuv).rgb : (which < 2.0 ? texture(fac1, fuv * 1.5).rgb : texture(fac2, fuv).rgb);
+		vec3 tm = which < 1.0 ? textureLod(fac0, vec2(0.5), 12.0).rgb : (which < 2.0 ? textureLod(fac1, vec2(0.5), 12.0).rgb : textureLod(fac2, vec2(0.5), 12.0).rgb);
+		float tl = dot(tc, vec3(0.2126, 0.7152, 0.0722)) / max(dot(tm, vec3(0.2126, 0.7152, 0.0722)), 0.01);
+		vec3 det = vec3(clamp(tl, 0.3, 1.8));
+		// Brick keeps some of its own colour.
+		if (which < 1.0) det = mix(det, clamp(tc / max(tm, vec3(0.01)), vec3(0.3), vec3(1.8)), 0.5);
+		vec3 wall = tint * (0.88 + 0.16 * hash(id + seed)) * mix(vec3(1.0), det, 0.8);
 		wall = mix(wall, wall * 0.55, ground);
 		vec3 glass = mix(vec3(0.06, 0.08, 0.1), vec3(0.12, 0.18, 0.24), hash(id * 1.7 + seed));
 		vec3 col = mix(wall, glass, in_win);

@@ -57,6 +57,7 @@ func setup(seed_value: int, is_two_way: bool, is_night: bool) -> void:
 	_build_materials()
 	_build_props()
 	RouteKit.ensure_materials(is_night, false)
+	RouteKit.apply_tints(route)
 	_segs.clear()
 	_seg_end = 0.0
 	# Long straight start so the player can get going.
@@ -328,6 +329,11 @@ func _build_chunk(k: int) -> Node3D:
 		lbl.double_sided = false
 		sign.add_child(lbl)
 
+	# --- overhead sign gantry every 900 m ---
+	var gan := RouteKit.gantry(self, route, s0, s1)
+	if gan:
+		node.add_child(gan)
+
 	# --- dense roadside forest (baked Poly Haven impostors, one draw call per chunk) ---
 	var density: float = [0.55, 0.85, 1.0][clampi(Game.quality, 0, 2)]
 	if route == Game.Route.FOREST:
@@ -476,6 +482,8 @@ func _build_materials() -> void:
 	tex2.noise = n2
 	tex2.generate_mipmaps = true
 	_mat_terrain.set_shader_parameter("noise_tex", tex2)
+	if route != Game.Route.FOREST:
+		_mat_terrain = RouteKit.terrain_material(route)
 
 	_mat_rail = StandardMaterial3D.new()
 	_mat_rail.albedo_color = Color(0.72, 0.74, 0.76)

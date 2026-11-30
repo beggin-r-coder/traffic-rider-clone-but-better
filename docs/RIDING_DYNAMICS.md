@@ -78,6 +78,11 @@ state from the animation side.
   `shaders/sea.gdshader` with wave normals, sky reflection and shore foam; embankment, beach, rocky
   slopes with trees), Desert (dunes, Poly Haven rocks / boulders / dead quiver trees / dry branches
   reduced by `scripts/tools/env_bake.gd`, stratified sandstone buttes on the horizon).
+  Terrain on the open routes uses `shaders/terrain_tex.gdshader` (Poly Haven ground textures as
+  brightness detail over the zone palette, tri-planar rock on slopes; texture means read from the
+  1x1 mip). Extra detail: textured facades + rooftop units and street trees (city), power poles
+  with sagging wires and dry grass (desert), beach grass, denser trees and surf rocks (coast), and
+  overhead green sign gantries every 900 m on every route.
 - **Road:** sweepers with 150-280 m eased entries/exits (curvature smoothstepped, no kinks),
   radius 900 -> 380 m with distance, more S-bends, shorter straights. `Road.force_straight` for tests.
 - **Tyre smoke:** lit, soft (proximity-faded) particles with a baked 8x8 wispy-puff flipbook
