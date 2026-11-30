@@ -10,8 +10,8 @@ enum TimeOfDay { DAY, SUNSET, NIGHT, CLOUDY }
 
 const MODE_NAMES := ["One-Way", "Two-Way", "Time Trial"]
 const TIME_NAMES := ["Day", "Sunset", "Night", "Cloudy"]
-enum Route { FOREST, CITY, COAST, DESERT }
-const ROUTE_NAMES := ["Forest", "City", "Coast", "Desert"]
+enum Route { FOREST, CITY, COAST, DESERT, SNOW }
+const ROUTE_NAMES := ["Forest", "City", "Coast", "Desert", "Snow"]
 
 # --- settings (persisted) ---
 var steering: int = Steering.TILT
@@ -78,7 +78,7 @@ func _ready() -> void:
 		var t := String(flag("time", "day"))
 		time_of_day = maxi(0, ["day", "sunset", "night", "cloudy"].find(t))
 	if has_flag("route"):
-		route = maxi(0, ["forest", "city", "coast", "desert"].find(String(flag("route", "forest"))))
+		route = maxi(0, ["forest", "city", "coast", "desert", "snow"].find(String(flag("route", "forest"))))
 	if has_flag("rain"):
 		rain = str(flag("rain", "1")) not in ["0", "false"]
 	if has_flag("view"):

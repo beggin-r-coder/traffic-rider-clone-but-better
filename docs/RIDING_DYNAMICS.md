@@ -72,7 +72,7 @@ state from the animation side.
   duller gloves. `--nosmooth` uses the original mesh. The bake also widens the knee and elbow
   weight blends (Laplacian smoothing of the child-bone share near the joint), so deep bends are
   round instead of pointed.
-- **Routes** (`Game.route`, menu ROUTE, `--route=forest|city|coast|desert`): `scripts/route_kit.gd`
+- **Routes** (`Game.route`, menu ROUTE, `--route=forest|city|coast|desert|snow`): `scripts/route_kit.gd`
   builds per-chunk scenery: City (procedural buildings, `shaders/building.gdshader` with floors,
   windows, glass, lit windows / shop fronts at night, skyline row), Coast (sea at a fixed level,
   `shaders/sea.gdshader` with wave normals, sky reflection and shore foam; embankment, beach, rocky
@@ -83,6 +83,11 @@ state from the animation side.
   1x1 mip). Extra detail: textured facades + rooftop units and street trees (city), power poles
   with sagging wires and dry grass (desert), beach grass, denser trees and surf rocks (coast), and
   overhead green sign gantries every 900 m on every route.
+  Biome assets (Poly Haven, CC0): Desert = Namaqualand collection (boulders, rock piles, stones,
+  cliff; gravelly sand / dry rocky ground / rock face textures); Coast = Smugglers' Cove (rock
+  stacks, reefs, sea cliff; coastal ground / sand-rock textures); Snow = snow field / snow
+  textures, rock face, firs, rocks with a snow-cap shader (`shaders/rock_snow.gdshader`),
+  snowbanks, and snowfall (`scripts/snowfall.gd`) when the weather is on.
 - **Road:** sweepers with 150-280 m eased entries/exits (curvature smoothstepped, no kinks),
   radius 900 -> 380 m with distance, more S-bends, shorter straights. `Road.force_straight` for tests.
 - **Tyre smoke:** lit, soft (proximity-faded) particles with a baked 8x8 wispy-puff flipbook

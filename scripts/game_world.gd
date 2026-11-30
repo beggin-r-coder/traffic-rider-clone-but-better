@@ -166,6 +166,14 @@ func _ready() -> void:
 var rain: Rain
 
 func _setup_rain() -> void:
+	if Game.route == Game.Route.SNOW:
+		# Snowfall instead of rain: flakes, a little less grip, no wet-road mirror.
+		var sf := Snowfall.new()
+		sf.name = "Snowfall"
+		add_child(sf)
+		sf.setup(rider)
+		rider.grip = 0.82
+		return
 	rain = Rain.new()
 	rain.name = "Rain"
 	add_child(rain)

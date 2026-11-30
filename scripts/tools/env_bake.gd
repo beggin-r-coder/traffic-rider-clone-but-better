@@ -6,19 +6,24 @@ extends Node
 
 const ASSETS := {
 	"rock_07": 1400, "rock_09": 1400, "rock_face_01": 1600, "namaqualand_boulder_04": 1800,
-	"dead_quiver_trunk": 2200, "dry_branches_medium_01": 1600, "wild_rooibos_bush": 3000,
+	"dead_quiver_trunk": 2200, "dry_branches_medium_01": 1600,
+	"namaqualand_boulder_02": 1800, "namaqualand_boulder_05": 1800, "namaqualand_rocks_01": 2400,
+	"namaqualand_stones_01": 1600, "namaqualand_cliff_01": 2600,
+	"coast_rocks_01": 2600, "coast_rocks_03": 2600, "coastal_cliff_01": 3200,
 }
 
 func _ready() -> void:
 	var src := String(Game.flag("src", "/tmp/claude-0/sp/ph"))
+	var only := String(Game.flag("only", ""))
 	for name in ASSETS:
-		_bake(src, name, ASSETS[name])
+		if only == "" or name in only.split(","):
+			_bake(src, name, ASSETS[name])
 	get_tree().quit()
 
 func _bake(src: String, name: String, target: int) -> void:
 	var doc := GLTFDocument.new()
 	var state := GLTFState.new()
-	if doc.append_from_file("%s/%s/%s_1k.gltf" % [src, name, name], state) != OK:
+	if doc.append_from_file("%s/%s/%s_1k.gltf" % [src, name, name], state, 0, "%s/%s/" % [src, name]) != OK:
 		push_error("load failed " + name)
 		return
 	var root := doc.generate_scene(state)

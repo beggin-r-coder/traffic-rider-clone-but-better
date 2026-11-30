@@ -472,7 +472,7 @@ func _update_ride_setup() -> void:
 	_mode_btn.text = "MODE   " + String(Game.MODE_NAMES[Game.mode]).to_upper()
 	_time_btn.text = "TIME   " + String(Game.TIME_NAMES[Game.time_of_day]).to_upper()
 	(_time_btn.get_child(0) as MenuIcon).kind = "moon" if Game.time_of_day == Game.TimeOfDay.NIGHT else "sun"
-	_weather_btn.text = "WEATHER   " + ("RAIN" if Game.rain else "CLEAR")
+	_weather_btn.text = "WEATHER   " + (("SNOW" if Game.route == Game.Route.SNOW else "RAIN") if Game.rain else "CLEAR")
 	(_weather_btn.get_child(0) as MenuIcon).kind = "rain" if Game.rain else "cloud"
 	for b in [_time_btn, _weather_btn]:
 		(b.get_child(0) as MenuIcon).queue_redraw()

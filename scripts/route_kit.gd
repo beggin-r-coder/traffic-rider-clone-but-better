@@ -11,10 +11,16 @@ class_name RouteKit
 
 const SEA_Y := -4.6                 # absolute sea level on the coast route (road heights are kept above)
 const PROPS := {
+	"nama_b2": "res://assets/env/namaqualand_boulder_02/namaqualand_boulder_02.res",
+	"nama_b5": "res://assets/env/namaqualand_boulder_05/namaqualand_boulder_05.res",
+	"nama_rocks": "res://assets/env/namaqualand_rocks_01/namaqualand_rocks_01.res",
+	"nama_stones": "res://assets/env/namaqualand_stones_01/namaqualand_stones_01.res",
+	"nama_cliff": "res://assets/env/namaqualand_cliff_01/namaqualand_cliff_01.res",
+	"coast_reef": "res://assets/env/coast_rocks_01/coast_rocks_01.res",
+	"coast_stack": "res://assets/env/coast_rocks_03/coast_rocks_03.res",
+	"coast_cliff": "res://assets/env/coastal_cliff_01/coastal_cliff_01.res",
 	"rock_face": "res://assets/env/rock_face_01/rock_face_01.res",
 	"boulder": "res://assets/env/namaqualand_boulder_04/namaqualand_boulder_04.res",
-	"rock": "res://assets/env/rock_07/rock_07.res",
-	"pebble": "res://assets/env/rock_09/rock_09.res",
 	"quiver": "res://assets/env/dead_quiver_trunk/dead_quiver_trunk.res",
 	"branches": "res://assets/env/dry_branches_medium_01/dry_branches_medium_01.res",
 }
@@ -44,15 +50,36 @@ static func ensure_materials(night: bool, wet: bool) -> void:
 	building_mat.set_shader_parameter("night", 1.0 if night else 0.0)
 	building_mat.set_shader_parameter("wet", 1.0 if wet else 0.0)
 
+static var _snow_meshes := {}
+
+## A copy of a prop mesh whose materials settle snow on upward-facing surfaces.
+static func _snow_mesh(key: String) -> Mesh:
+	if _snow_meshes.has(key):
+		return _snow_meshes[key]
+	var src := _mesh(key)
+	var out := (src as ArrayMesh).duplicate() as ArrayMesh
+	for si in out.get_surface_count():
+		var m := src.surface_get_material(si) as StandardMaterial3D
+		var sm := ShaderMaterial.new()
+		sm.shader = preload("res://shaders/rock_snow.gdshader")
+		if m:
+			sm.set_shader_parameter("albedo_tex", m.albedo_texture)
+			sm.set_shader_parameter("normal_tex", m.normal_texture)
+		out.surface_set_material(si, sm)
+	_snow_meshes[key] = out
+	return out
+
 ## Grass colour per route: green (forest), sun-bleached (coast), dry golden (desert).
 static func apply_tints(route: int) -> void:
 	Vegetation.ensure_loaded()
-	var g: Color = [Color(1, 1, 1), Color(1.0, 1.0, 1.0), Color(1.08, 1.0, 0.72), Color(1.45, 1.05, 0.5)][route]
+	var g: Color = [Color(1, 1, 1), Color(1.0, 1.0, 1.0), Color(1.08, 1.0, 0.72), Color(1.45, 1.05, 0.5), Color(1, 1, 1)][route]
 	Vegetation.grass_material.set_shader_parameter("tint", g)
+	if route == Game.Route.SNOW:
+		Vegetation.set_tint(Color(0.55, 0.66, 0.68))    # dark, cold winter firs
 
 ## Coast / desert keep the road closer to level (the sea sits at a fixed height).
 static func height_scale(route: int) -> float:
-	return [1.0, 0.25, 0.3, 0.75][route]
+	return [1.0, 0.25, 0.3, 0.75, 0.9][route]
 
 ## Terrain height relative to the road surface for the non-forest routes.
 static func terrain_offset(road: Road, route: int, s: float, d: float) -> float:
@@ -75,6 +102,11 @@ static func terrain_offset(road: Road, route: int, s: float, d: float) -> float:
 			# Land side: rocky slope rising into hills.
 			var a := clampf((e - 2.0) / 40.0, 0.0, 1.0)
 			return -0.4 * clampf(e / 2.0, 0.0, 1.0) + a * a * 26.0 + road.noise.get_noise_2d(s, d * 1.3) * 10.0 * a
+		Game.Route.SNOW:
+			# Ploughed snowbank along the rail, then mountain slopes on both sides.
+			var bank := 0.55 * smoothstep(0.3, 1.6, e) * (1.0 - smoothstep(2.5, 5.0, e))
+			var a := clampf((e - 4.0) / 60.0, 0.0, 1.0)
+			return bank - 0.2 * clampf(e / 1.5, 0.0, 1.0) + a * a * 34.0 + road.noise.get_noise_2d(s * 0.8, d * 1.2) * 12.0 * a
 		Game.Route.DESERT:
 			# Soft dunes rolling away from the road.
 			var a := clampf((e - 3.0) / 50.0, 0.0, 1.0)
@@ -119,6 +151,13 @@ static func ground_color(route: int, d: float, h: float, nv: float, steep: float
 			var ds := sand.lerp(Color(0.52, 0.36, 0.23), clampf(steep * 1.4, 0.0, 1.0))
 			ds.a = 0.0
 			return ds
+		Game.Route.SNOW:
+			if e < 1.4:
+				return Color(0.5, 0.5, 0.52, 1.0)          # grey slush by the rail
+			var snow := Color(0.84, 0.87, 0.92).lerp(Color(0.9, 0.92, 0.96), 0.5 + 0.5 * nv)
+			var sn := snow.lerp(Color(0.32, 0.32, 0.34), clampf((steep - 0.45) * 2.5, 0.0, 1.0))
+			sn.a = 0.0
+			return sn
 	return Color(0.4, 0.4, 0.4)
 
 const TEX := "res://assets/env/tex/"
@@ -134,8 +173,9 @@ const MEANS := {
 static func terrain_material(route: int) -> ShaderMaterial:
 	var cfg: Array = {
 		Game.Route.CITY: [["concrete_pavers", 2.4], ["concrete_pavers", 5.0], ["concrete_wall_007", 4.0]],
-		Game.Route.COAST: [["aerial_grass_rock", 9.0], ["coast_sand_01", 5.0], ["aerial_rocks_02", 9.0]],
-		Game.Route.DESERT: [["aerial_sand", 7.0], ["coast_sand_01", 3.0], ["cliff_side", 11.0]],
+		Game.Route.COAST: [["coast_land_rocks_01", 9.0], ["coast_sand_01", 5.0], ["coast_sand_rocks_02", 8.0]],
+		Game.Route.DESERT: [["gravelly_sand", 6.0], ["dry_ground_rocks", 4.0], ["rock_face", 11.0]],
+		Game.Route.SNOW: [["snow_field_aerial", 11.0], ["snow_02", 3.5], ["rock_face_03", 10.0]],
 	}[route]
 	var m := ShaderMaterial.new()
 	m.shader = preload("res://shaders/terrain_tex.gdshader")
@@ -144,7 +184,7 @@ static func terrain_material(route: int) -> ShaderMaterial:
 		var slot: String = ["a", "b", "s"][k]
 		m.set_shader_parameter("tex_" + slot, load(TEX + nm + "_diff.jpg"))
 		m.set_shader_parameter("nor_" + slot, load(TEX + nm + "_nor.jpg"))
-		m.set_shader_parameter("mean_" + slot, MEANS[nm])
+		m.set_shader_parameter("mean_" + slot, MEANS.get(nm, Vector3(0.3, 0.3, 0.3)))   # unused: the shader reads the 1x1 mip
 		m.set_shader_parameter("scale_" + slot, cfg[k][1])
 	return m
 
@@ -170,9 +210,9 @@ static func build_chunk(road: Road, route: int, s0: float, s1: float, rng: Rando
 			_scatter(root, road, s0, s1, rng, [
 				["rock_face", -1.0, 4.0, 30.0, 26.0, 0.6, 1.4],
 				["boulder", -1.0, 3.0, 14.0, 16.0, 0.4, 1.0],
-				["boulder", 1.0, 6.0, 15.0, 14.0, 0.5, 1.2],
-				["rock_face", 1.0, 7.0, 13.0, 30.0, 0.5, 0.9],
-				["rock", 1.0, 14.0, 26.0, 8.0, 3.0, 7.0],
+				["coast_stack", 1.0, 7.0, 14.0, 40.0, 0.12, 0.22],
+				["nama_b2", 1.0, 6.0, 15.0, 16.0, 0.6, 1.3],
+				["nama_stones", 1.0, 14.0, 28.0, 6.0, 1.5, 3.0],
 			], quality)
 			var rows := [
 				[3.0, 10.0, 4.0, [["island_tree_02_LOD0", 0.9, 1.4], ["searsia_lucida_a_LOD0", 1.0, 1.6], ["tree_small_02_LOD0", 1.1, 1.6], ["pine_sapling_small_a", 2.5, 4.0]]],
@@ -184,27 +224,48 @@ static func build_chunk(road: Road, route: int, s0: float, s1: float, rng: Rando
 			# Beach grass on the embankment and rocks standing in the surf.
 			root.add_child(Vegetation.build_chunk(road, s0, s1, rng, [0.55, 0.85, 1.0][quality], false,
 					{"rows": [], "sides": [1.0], "undergrowth": false, "grass": true, "wall": false}))
-			_scatter(root, road, s0, s1, rng, [["boulder", 1.0, 30.0, 70.0, 22.0, 0.8, 2.2]], quality, RouteKit.SEA_Y - 0.6)
+			# Smugglers' Cove scans: rock stacks and reefs in the surf, a sea cliff headland now and then.
+			_scatter(root, road, s0, s1, rng, [["coast_stack", 1.0, 30.0, 80.0, 38.0, 0.25, 0.6]], quality, RouteKit.SEA_Y - 0.8)
+			_scatter(root, road, s0, s1, rng, [["coast_reef", 1.0, 40.0, 110.0, 70.0, 0.18, 0.35]], quality, RouteKit.SEA_Y - 0.5)
+			if rng.randf() < 0.3:
+				_scatter(root, road, s0, s1, rng, [["coast_cliff", 1.0, 120.0, 260.0, 999.0, 0.6, 1.2]], quality, RouteKit.SEA_Y - 1.0)
 		Game.Route.DESERT:
+			# Namaqualand (South African desert) scans: boulders, rock piles, stones, cliffs.
 			_scatter(root, road, s0, s1, rng, [
-				["boulder", 0.0, 6.0, 60.0, 14.0, 0.5, 1.8],
-				["rock_face", 0.0, 18.0, 110.0, 30.0, 0.8, 2.6],
-				["rock", 0.0, 2.0, 30.0, 5.0, 4.0, 11.0],
-				["pebble", 0.0, 1.0, 10.0, 2.0, 6.0, 14.0],
+				["boulder", 0.0, 6.0, 60.0, 22.0, 0.5, 1.8],
+				["nama_b2", 0.0, 4.0, 50.0, 16.0, 0.6, 1.8],
+				["nama_b5", 0.0, 2.5, 35.0, 12.0, 0.7, 2.2],
+				["nama_cliff", 0.0, 22.0, 120.0, 34.0, 0.8, 2.4],
+				["nama_rocks", 0.0, 1.5, 25.0, 6.0, 1.5, 3.5],
+				["nama_stones", 0.0, 1.0, 14.0, 3.0, 1.2, 2.8],
 				["quiver", 0.0, 6.0, 60.0, 14.0, 1.4, 2.8],
-				["branches", 0.0, 1.5, 22.0, 3.0, 0.7, 1.5],
+				["branches", 0.0, 1.5, 22.0, 4.0, 0.7, 1.5],
 			], quality)
 			root.add_child(_mesas(road, s0, s1, rng))
 			# Dry grass tufts on the verges.
 			root.add_child(Vegetation.build_chunk(road, s0, s1, rng, [0.45, 0.7, 0.85][quality], false,
 					{"rows": [], "undergrowth": false, "grass": true, "wall": false}))
 			root.add_child(_poles(road, s0, s1))
+		Game.Route.SNOW:
+			# Snowy fir forest on the slopes, snow-capped rock outcrops.
+			var rows := [
+				[3.5, 9.0, 3.2, [["fir_sapling_a", 2.6, 4.6], ["pine_sapling_small_a", 2.5, 4.2], ["fir_tree_01_a_LOD0", 0.6, 0.9]]],
+				[9.0, 22.0, 3.4, [["fir_tree_01_a_LOD0", 0.75, 1.05], ["fir_tree_01_b_LOD0", 0.8, 1.15], ["fir_tree_01_c_LOD0", 0.8, 1.1]]],
+				[22.0, 60.0, 4.2, [["fir_tree_01_a_LOD0", 0.9, 1.3], ["fir_tree_01_b_LOD0", 1.0, 1.35], ["fir_tree_01_c_LOD0", 0.95, 1.3]]],
+			]
+			root.add_child(Vegetation.build_chunk(road, s0, s1, rng, [0.55, 0.85, 1.0][quality], quality > 0,
+					{"rows": rows, "undergrowth": false, "grass": false, "wall": false}))
+			_scatter(root, road, s0, s1, rng, [
+				["rock_face", 0.0, 8.0, 60.0, 30.0, 0.7, 1.8],
+				["nama_b2", 0.0, 4.0, 30.0, 18.0, 0.6, 1.6],
+				["boulder", 0.0, 5.0, 40.0, 22.0, 0.5, 1.4],
+			], quality, INF, true)
 	return root
 
 # ------------------------------------------------------------------ scattering
 
 ## rows: [prop, side (0 = both), e_min, e_max, spacing, scale_min, scale_max]
-static func _scatter(root: Node3D, road: Road, s0: float, s1: float, rng: RandomNumberGenerator, rows: Array, quality: int, abs_y: float = INF) -> void:
+static func _scatter(root: Node3D, road: Road, s0: float, s1: float, rng: RandomNumberGenerator, rows: Array, quality: int, abs_y: float = INF, snowy: bool = false) -> void:
 	var dens: float = [0.5, 0.8, 1.0][quality]
 	var per := {}
 	for r in rows:
@@ -228,13 +289,13 @@ static func _scatter(root: Node3D, road: Road, s0: float, s1: float, rng: Random
 		var xf: Array = per[key]
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
-		mm.mesh = _mesh(key)
+		mm.mesh = _snow_mesh(key) if snowy else _mesh(key)
 		mm.instance_count = xf.size()
 		for i in xf.size():
 			mm.set_instance_transform(i, xf[i])
 		var mmi := MultiMeshInstance3D.new()
 		mmi.multimesh = mm
-		var small: bool = key in ["pebble", "branches", "rock"]
+		var small: bool = key in ["pebble", "branches", "rock", "nama_stones", "nama_rocks"]
 		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if small or quality == 0 else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 		mmi.visibility_range_end = (90.0 if small else 600.0) * (0.7 if quality == 0 else 1.0)
 		root.add_child(mmi)
@@ -518,6 +579,7 @@ const PLACES := [
 	["Downtown", "Harbor District", "Airport"],
 	["Bay Point", "Lighthouse Rd", "Marina"],
 	["Red Mesa", "Dry Springs", "Canyon Jct"],
+	["Frost Pass", "Alder Ridge", "Summit Lodge"],
 ]
 static var _gantry_mat: StandardMaterial3D
 static var _sign_mat: StandardMaterial3D
