@@ -615,6 +615,7 @@ func enable_mirrors(live: bool) -> void:
 		for si in mi.mesh.get_surface_count():
 			var arrays := mi.mesh.surface_get_arrays(si)
 			var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+			var norms: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL] if arrays[Mesh.ARRAY_NORMAL] != null else PackedVector3Array()
 			var idx: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
 			var keep := PackedInt32Array()
 			for t in idx.size() / 3:
@@ -622,7 +623,13 @@ func enable_mirrors(live: bool) -> void:
 				var cx: float = (tri[0].x + tri[1].x + tri[2].x) / 3.0
 				var is_glass := true
 				if generic:
+					# Facing from the model's own vertex normals (winding differs between models:
+					# the ZX-6R's is reversed, which made the glass look forward-facing).
 					var fn: Vector3 = (tri[1] - tri[0]).cross(tri[2] - tri[0])
+					if norms.size() == verts.size():
+						var vn := xf.basis * (norms[idx[t * 3]] + norms[idx[t * 3 + 1]] + norms[idx[t * 3 + 2]])
+						if vn.length() > 1e-6 and fn.length() > 1e-9:
+							fn = fn * signf(fn.dot(vn))
 					is_glass = fn.length() > 1e-9 and fn.normalized().z > 0.6 and absf(cx) > 0.22
 				if is_glass:
 					side_pts[signf(cx)].append_array(tri)

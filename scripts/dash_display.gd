@@ -16,6 +16,15 @@ var style := "tft"            # "tft" (R1 screen overlay) or "zx6r" (full analog
 var trip_km := 26.3
 var odo_km := 4812.0
 var _shown := Vector3(-1, -1, -1)
+# Warning-light / mini-gauge inputs (set by Rider every frame).
+var indicator := 0           # -1 left, +1 right, 0 off
+var tc_on := false
+var abs_on := false
+var lights_on := false
+var lean_deg := 0.0
+var coolant := 0.0           # 0..1
+var start_ms := Time.get_ticks_msec()
+var _lamp_key := -1
 var _canvas: Control
 var _last_ms := -1
 
@@ -58,7 +67,9 @@ func set_values(kmh: float, r: float, g: int) -> void:
 	_last_ms = now
 	# The analog needle needs finer steps than the TFT bar graph.
 	var key := Vector3(int(round(kmh)), int(r / (50.0 if style == "zx6r" else 200.0)), g)
-	if key != _shown or fmod(Time.get_ticks_msec() / 1000.0, 0.25) < 0.02:
+	var lamps := (indicator + 1) + 3 * int(tc_on) + 6 * int(abs_on) + 12 * int(lights_on) + 24 * int(fmod(now / 1000.0, 0.8) < 0.4) + 48 * int(now - start_ms < 2500) + 96 * int(round(lean_deg / 3.0)) + 9600 * int(coolant * 20.0)
+	if key != _shown or lamps != _lamp_key or fmod(Time.get_ticks_msec() / 1000.0, 0.25) < 0.02:
+		_lamp_key = lamps
 		_shown = key
 		_canvas.queue_redraw()
 		render_target_update_mode = SubViewport.UPDATE_ONCE

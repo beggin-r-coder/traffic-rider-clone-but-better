@@ -419,6 +419,13 @@ func run(dir: String) -> void:
 		bike.set_levers(rider.lever_pull, rider.clutch_pull)
 		print("[posetest] %s head_delta=%s yaw=%.1f" % [st, rider.head_delta().snapped(Vector3.ONE * 0.01), rad_to_deg(rider.head_yaw())])
 		if bike.dash:
+			if Game.has_flag("lamps"):
+				bike.dash.indicator = 1
+				bike.dash.tc_on = true
+				bike.dash.lights_on = true
+				bike.dash.lean_deg = 38.0
+				bike.dash.coolant = 0.7
+				bike.dash.start_ms = -100000
 			bike.dash.set_values(s[3] * 3.6, 6000.0 + s[0] * 7200.0, 3)
 		var only: Array = String(Game.flag("views", "")).split(",", false)
 		var only_states: Array = String(Game.flag("states", "")).split(",", false)
@@ -428,8 +435,6 @@ func run(dir: String) -> void:
 			if not only.is_empty() and not vn in only:
 				continue
 			if st != "cruise" and (vn.begins_with("feet") or vn == "dash"):
-				continue
-			if st == "lean" and vn.begins_with("hand"):
 				continue
 			var v: Array = views[vn]
 			var lt := bike.lean_node.global_transform if (vn.begins_with("hand") or vn == "dash" or vn.begins_with("chase") or vn.begins_with("wrist") or vn.begins_with("fpx")) else Transform3D.IDENTITY

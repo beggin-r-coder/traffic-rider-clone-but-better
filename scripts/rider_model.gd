@@ -320,7 +320,7 @@ func _build_fp_arms() -> void:
 		var hand_bones := {}
 		for bi in _children[hb]:
 			hand_bones[bi] = true
-		arm_info[side] = {"ua": ua, "fa": fa, "elbow": el_p, "rot": rot, "hand": hand_bones}
+		arm_info[side] = {"ua": ua, "fa": fa, "elbow": el_p, "rot": rot, "hand": hand_bones, "fdir": f}
 	for mi in meshes:
 		if mi in head_meshes or mi.mesh == null:
 			continue
@@ -363,6 +363,10 @@ func _build_fp_arms() -> void:
 							var r: Basis = info["rot"]
 							var t := clampf(w_ua * 2.0, 0.0, 1.0)
 							var moved := el + r * (verts[v] - el)
+							# Stretch it ~3x further back along the forearm line: the open end of the
+							# copy then stays well out of frame in every lean.
+							var fdir: Vector3 = info["fdir"]
+							moved += fdir * maxf((moved - el).dot(fdir), 0.0) * 2.2
 							verts[v] = verts[v].lerp(moved, t)
 							norms[v] = norms[v].lerp(r * norms[v], t).normalized()
 						for k in per:
@@ -1021,6 +1025,13 @@ func _pose_arm(side: float) -> void:
 	# hand direction towards the forearm's line (while still reaching over the grip) and re-solve.
 	var fore_dir := (_g[hand].origin - _g[fore].origin).normalized()
 	var hand_dir := finger_dir.lerp(fore_dir, 0.6).normalized()
+	# ...but never more than ~20 deg off the grip's own hand angle: with the inside elbow dropped in
+	# a lean the forearm comes up from below, and following it fully pitched the hand up so the
+	# fingers stuck out over the bar and the grip ran through the palm.
+	var dev := finger_dir.angle_to(hand_dir)
+	var lim := deg_to_rad(20.0)
+	if dev > lim:
+		hand_dir = finger_dir.slerp(hand_dir, lim / dev).normalized()
 	if hand_dir.dot(front_r) < 0.25:
 		hand_dir = (hand_dir + front_r * (0.25 - hand_dir.dot(front_r))).normalized()
 	wrist_target = knuckles - hand_dir * hand_len

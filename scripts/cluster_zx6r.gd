@@ -64,13 +64,16 @@ func _draw_warning_panel(f: Font) -> void:
 	# Panel face to the slot's shape (bowed outer edge, inner edge curving round the dial).
 	_fill_shape(SLOT_LEFT, 5.0, Color(0.14, 0.145, 0.155))
 	_fill_shape(SLOT_LEFT, 11.0, FACE)
+	var now := Time.get_ticks_msec()
+	var blink := fmod(now / 1000.0, 0.8) < 0.4
+	var bulb_check := now - dash.start_ms < 2500          # all lamps light at start-up
 	var lights := [
-		["<", Color(0.15, 0.9, 0.3), false],            # turn signal
-		["KTRC", Color(1.0, 0.55, 0.1), false],
+		[">" if dash.indicator > 0 else "<", Color(0.15, 0.9, 0.3), dash.indicator != 0 and blink],
+		["KTRC", Color(1.0, 0.55, 0.1), dash.tc_on],
 		["OIL", Color(0.95, 0.2, 0.15), false],
-		["HI", Color(0.25, 0.5, 1.0), true],            # high beam: on at night is plausible; keep lit dim
-		["N", Color(0.2, 1.0, 0.35), dash.gear <= 0],
-		["ABS", Color(1.0, 0.6, 0.1), false],
+		["HI", Color(0.25, 0.5, 1.0), dash.lights_on],
+		["N", Color(0.2, 1.0, 0.35), dash.gear <= 0 or dash.speed < 1.0],
+		["ABS", Color(1.0, 0.6, 0.1), dash.abs_on],
 		["FI", Color(1.0, 0.6, 0.1), false],
 	]
 	for i in lights.size():
@@ -79,14 +82,27 @@ func _draw_warning_panel(f: Font) -> void:
 		# The light column follows the panel's curved outer edge.
 		var x := _edge_x(SLOT_LEFT, y + 18.0, true) + 22.0
 		var col: Color = l[1]
-		var on: bool = l[2]
+		var on: bool = l[2] or bulb_check
 		var c := col if on else col.darkened(0.82)
 		draw_rect(Rect2(x, y, 64, 36), Color(0.02, 0.02, 0.025))
+		if on:
+			draw_rect(Rect2(x, y, 64, 36).grow(2), Color(col.r, col.g, col.b, 0.18))
 		draw_string(f, Vector2(x + 4, y + 27), l[0], HORIZONTAL_ALIGNMENT_CENTER, 56, 20 if String(l[0]).length() < 4 else 15, c)
-	# The two round select buttons.
-	for by in [150.0, 322.0]:
-		draw_circle(Vector2(150, by), 24, Color(0.015, 0.015, 0.018))
-		draw_arc(Vector2(150, by), 24, 0, TAU, 32, Color(0.2, 0.21, 0.23), 2.0)
+	# The two round windows: coolant temperature (top) and lean angle (bottom) mini gauges.
+	_mini_gauge(f, Vector2(150, 150), "TEMP", dash.coolant, Color(0.3, 0.75, 1.0).lerp(Color(1.0, 0.35, 0.2), smoothstep(0.75, 1.0, dash.coolant)))
+	_mini_gauge(f, Vector2(150, 322), "%d°" % int(absf(dash.lean_deg)), clampf(absf(dash.lean_deg) / 60.0, 0.0, 1.0), Color(1.0, 0.75, 0.2) if absf(dash.lean_deg) < 45.0 else Color(1.0, 0.3, 0.2))
+
+func _mini_gauge(f: Font, c: Vector2, label: String, frac: float, col: Color) -> void:
+	draw_circle(c, 26, Color(0.015, 0.015, 0.018))
+	draw_arc(c, 26, 0, TAU, 32, Color(0.2, 0.21, 0.23), 2.0)
+	var a0 := deg_to_rad(135.0)
+	var a1 := deg_to_rad(405.0)
+	draw_arc(c, 19, a0, a1, 24, Color(0.12, 0.12, 0.13), 6.0)
+	if frac > 0.01:
+		draw_arc(c, 19, a0, lerpf(a0, a1, clampf(frac, 0.0, 1.0)), 24, col, 6.0)
+	var fs := 13 if label.length() > 3 else 15
+	var w := f.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+	draw_string(f, c + Vector2(-w * 0.5, 5), label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(0.85, 0.87, 0.9))
 
 # ------------------------------------------------------------------ tachometer
 

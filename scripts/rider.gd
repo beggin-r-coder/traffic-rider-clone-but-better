@@ -99,6 +99,7 @@ var _clutch_t := 0.0
 var _blip_t := 9.0          # time since the throttle was last blipped open (rev-matching)
 var _bad_shift := 0.0       # rear-wheel chirp / slide from a downshift without a blip
 var _limiter_t := 0.0
+var _coolant := 0.3
 var autopilot_shifts := false   # autopilot / tests drive: keep the automatic gearbox
 var _thrown: Node3D
 var _thrown_vel := Vector3.ZERO
@@ -639,6 +640,14 @@ func update_visuals(dt: float) -> void:
 	bike.roll(v * dt)
 	bike.set_brake_light(brake > 0.1)
 	if bike.dash:
+		var dd: DashDisplay = bike.dash
+		dd.indicator = (1 if steer > 0.0 else -1) if absf(steer) > 0.45 and absf(lean) < deg_to_rad(18.0) and v > 8.0 else 0
+		dd.tc_on = slip_rear > 0.25 and throttle > 0.3
+		dd.abs_on = slip_front > 0.3 and brake > 0.3
+		dd.lights_on = Game.time_of_day == Game.TimeOfDay.NIGHT or Game.rain
+		dd.lean_deg = rad_to_deg(lean)
+		_coolant = clampf(_coolant + ((0.55 + 0.35 * rpm / REDLINE) - _coolant) * minf(dt * 0.08, 1.0), 0.0, 1.0)
+		dd.coolant = _coolant
 		bike.dash.set_values(kmh(), rpm, gear)
 	bike.update_mirrors()
 	if model:
