@@ -991,6 +991,15 @@ func _pose_arm(side: float) -> void:
 	if ax.length() > 1e-5:
 		# Outside shoulder stays back so that arm stretches out across the tank.
 		_rot(shoulder, ax, arm_dir.angle_to(to_grip) * 0.22 * (1.0 - 0.7 * w_out), sh_o)
+	# Out of reach (outside arm across the tank in a deep hang-off): the shoulder protracts towards
+	# the grip so the arm is never asked to stretch past its length.
+	var l_up := (_g[fore].origin - _g[arm].origin).length()
+	var l_lo := (_g[hand].origin - _g[fore].origin).length()
+	var reach := (l_up + l_lo) * 0.97
+	var to_w := wrist_target - _g[arm].origin
+	if to_w.length() > reach:
+		var push := minf(to_w.length() - reach, 0.12)
+		_move(shoulder, to_w.normalized() * push)
 	# Elbows bent outwards and down.
 	var out := Vector3(-side, 0, 0)               # rider's right side = -X in skeleton space
 	# Elbows: low and out; in a lean the inside elbow drops and opens, the outside arm reaches over
@@ -1037,8 +1046,10 @@ func _pose_arm(side: float) -> void:
 	eo = _spring(eo.x, eo.y, need, w_e, 1.0, _frame_dt)
 	_elbow_out[side] = eo
 	_two_bone(arm, fore, hand, wrist_target, _elbow_pole(pole, out, maxf(eo.x, 0.0)))
-	# Lock the wrist exactly on target and orient the hand along the grip.
-	_move(hand, wrist_target - _g[hand].origin)
+	# Snap the wrist onto the target only by the solver's tiny residual: moving the hand any further
+	# would pull it off the end of the forearm and stretch the skin between them.
+	var resid := wrist_target - _g[hand].origin
+	_move(hand, resid.limit_length(0.01))
 	var cur_f := _knuckle(sd) - _g[hand].origin
 	var cur_s := _hand_across(sd)
 	_orient(hand, cur_f, cur_s, hand_dir, knuckle_line)

@@ -385,6 +385,8 @@ func run(dir: String) -> void:
 		"hand_under": [gc + Vector3(0.26, -0.16, -0.35), gc, 28.0],
 		"left34": [Vector3(-2.0, 1.0, -1.2), Vector3(-0.2, 0.55, 0.1), 38.0],
 		"legs": [Vector3(1.9, 0.7, 0.05), Vector3(0.0, 0.68, 0.05), 32.0],
+		"wrist_l": [gc * Vector3(-1, 1, 1) + Vector3(-0.35, 0.25, 0.45), gc * Vector3(-1, 1, 1) + Vector3(0, -0.02, 0.1), 32.0],
+		"wrist_r": [gc + Vector3(0.35, 0.25, 0.45), gc + Vector3(0, -0.02, 0.1), 32.0],
 		"chase_hi": [Vector3(0.6, 2.2, 3.2), Vector3(0, 0.8, 0.0), 34.0],
 		"legs_top": [Vector3(0.0, 2.3, 0.15), Vector3(0.0, 0.7, 0.1), 34.0],
 	}
@@ -416,7 +418,7 @@ func run(dir: String) -> void:
 			if st == "lean" and vn.begins_with("hand"):
 				continue
 			var v: Array = views[vn]
-			var lt := bike.lean_node.global_transform if (vn.begins_with("hand") or vn == "dash" or vn.begins_with("chase")) else Transform3D.IDENTITY
+			var lt := bike.lean_node.global_transform if (vn.begins_with("hand") or vn == "dash" or vn.begins_with("chase") or vn.begins_with("wrist")) else Transform3D.IDENTITY
 			cam.fov = v[2]
 			var upv := Vector3.FORWARD if vn == "hand_top" else Vector3.UP
 			cam.global_transform = Transform3D(Basis(), lt * v[0]).looking_at(lt * v[1], upv)

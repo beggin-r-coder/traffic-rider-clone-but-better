@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://b05gvyfml2oh"
-path="res://.godot/imported/coastal_cliff_01_nor_gl_1k.jpg-8825368af0a512f5559047b9d5637054.ctex"
+path.s3tc="res://.godot/imported/coastal_cliff_01_nor_gl_1k.jpg-8825368af0a512f5559047b9d5637054.s3tc.ctex"
+path.etc2="res://.godot/imported/coastal_cliff_01_nor_gl_1k.jpg-8825368af0a512f5559047b9d5637054.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/env/coastal_cliff_01/coastal_cliff_01_nor_gl_1k.jpg"
-dest_files=["res://.godot/imported/coastal_cliff_01_nor_gl_1k.jpg-8825368af0a512f5559047b9d5637054.ctex"]
+dest_files=["res://.godot/imported/coastal_cliff_01_nor_gl_1k.jpg-8825368af0a512f5559047b9d5637054.s3tc.ctex", "res://.godot/imported/coastal_cliff_01_nor_gl_1k.jpg-8825368af0a512f5559047b9d5637054.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
@@ -23,7 +25,7 @@ compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
 compress/normal_map=0
 compress/channel_pack=0
-mipmaps/generate=false
+mipmaps/generate=true
 mipmaps/limit=-1
 roughness/mode=0
 roughness/src_normal=""

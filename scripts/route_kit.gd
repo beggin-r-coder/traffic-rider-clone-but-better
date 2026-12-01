@@ -225,7 +225,7 @@ static func terrain_material(route: int) -> ShaderMaterial:
 static func terrain_columns(route: int) -> Array:
 	var base := [Road.RAIL_D + 0.4, Road.RAIL_D + 2.0, Road.RAIL_D + 4.5, Road.RAIL_D + 9.0, Road.RAIL_D + 16.0, Road.RAIL_D + 24.0, Road.RAIL_D + 33.0, Road.RAIL_D + 45.0]
 	if route == Game.Route.CITY:
-		return base + [Road.RAIL_D + 70.0]
+		return base + [Road.RAIL_D + 70.0, Road.RAIL_D + 130.0, Road.RAIL_D + 220.0]
 	return base + [Road.RAIL_D + 70.0, Road.RAIL_D + 110.0, Road.RAIL_D + 170.0, Road.RAIL_D + 260.0]
 
 ## Everything beside the road for one chunk.
@@ -674,7 +674,7 @@ static func gantry(road: Road, route: int, s0: float, s1: float) -> Node3D:
 
 const NEON_COLS := [Color(1.0, 0.15, 0.55), Color(0.1, 0.85, 1.0), Color(1.0, 0.75, 0.1), Color(0.6, 0.3, 1.0), Color(0.2, 1.0, 0.5)]
 const SIGN_WORDS := ["KAIJU COLA", "NEON NOODLE", "VOLTEX", "HOTEL LUNA", "RAMEN 24H", "PIXEL CAFE", "ARCADE", "SYNTHWAVE",
-	"NOVA TECH", "KITSUNE", "ORBITAL", "SKYLINE", "LUMEN", "BAR", "OPEN", "ラーメン", "ホテル", "ネオン", "夜市", "カフェ"]
+	"NOVA TECH", "KITSUNE", "ORBITAL", "SKYLINE", "LUMEN", "BAR", "OPEN", "SUSHI", "HOTEL", "NOODLES", "KARAOKE", "24/7"]
 
 ## Buildings along both sides, placed one after another along the road (deterministic: the same
 ## road gives the same street). Front row faces the sidewalk; a row of towers behind.
@@ -693,11 +693,13 @@ static func _kit_items(road: Road, side: float, row: int, up_to: float) -> Array
 			e = _kit[idx]
 		var w: float = e["w"]
 		var d: float = e["d"]
-		var rot := 0 if (d <= w or d < 40.0) else 1          # quarter turns
+		# Placement frame (road.xform-like): local X = across the road, local Z = along it.
+		# Turn the building a quarter so its shorter side is the depth from the street.
+		var rot := 0 if (w <= d or w < 40.0) else 1          # quarter turns
 		if r.randf() < 0.5:
 			rot += 2
-		var along := w if rot % 2 == 0 else d
-		var depth := d if rot % 2 == 0 else w
+		var along := d if rot % 2 == 0 else w
+		var depth := w if rot % 2 == 0 else d
 		if row == 0 and depth > 75.0:
 			q["s"] = float(q["s"]) + 4.0
 			continue
@@ -719,7 +721,11 @@ static func _city_kit(road: Road, s0: float, s1: float) -> Node3D:
 					continue
 				var e: Dictionary = _kit[it[1]]
 				var d: float = side * float(it[3])
-				var p := road.point(sc, d, road.terrain_offset(sc, d) - 0.3)
+				# Lowest road height under the building's length, minus a margin: never floats on a slope.
+				var half: float = float(it[4]) * 0.5
+				var hmin := minf(road.height_at(sc - half), minf(road.height_at(sc), road.height_at(sc + half)))
+				var p := road.point(sc, d, 0.0)
+				p.y = hmin - 0.8
 				var yaw := road.yaw_at(sc)
 				var basis := Basis(Vector3.UP, -yaw) * Basis(Vector3.UP, PI * 0.5 * int(it[2]))
 				var mi := MeshInstance3D.new()
@@ -762,13 +768,14 @@ static func _neon_dress(root: Node3D, road: Road, sc: float, side: float, e_fron
 		bmat.emission = col * 0.25
 		blade.material_override = bmat
 		var pos := road.point(s2, side * (e_front - 0.9), 4.5 + bh * 0.5)
-		blade.transform = Transform3D(basis * Basis(Vector3.UP, PI * 0.5), pos)
+		# Sticks out from the facade (wide across the road), lettering faces up and down the road.
+		blade.transform = Transform3D(basis, pos)
 		root.add_child(blade)
 		var word: String = SIGN_WORDS[r.randi() % SIGN_WORDS.size()]
 		for face in [1.0, -1.0]:
 			var lbl := Label3D.new()
 			lbl.text = "\n".join(word.split("")) if word.length() <= 7 else word
-			lbl.font = preload("res://assets/fonts/InterDisplay-BlackItalic.otf") if word.unicode_at(0) < 256 else null
+			lbl.font = preload("res://assets/fonts/InterDisplay-BlackItalic.otf")
 			lbl.font_size = 72
 			lbl.pixel_size = 0.012 if word.length() <= 7 else 0.006
 			lbl.modulate = Color(col.r * 2.2, col.g * 2.2, col.b * 2.2)

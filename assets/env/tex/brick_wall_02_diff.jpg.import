@@ -3,19 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bpym2ittdgq4l"
-path="res://.godot/imported/brick_wall_02_diff.jpg-2498d9015de5ccaa68ff5951e58cbfd4.ctex"
+path.s3tc="res://.godot/imported/brick_wall_02_diff.jpg-2498d9015de5ccaa68ff5951e58cbfd4.s3tc.ctex"
+path.etc2="res://.godot/imported/brick_wall_02_diff.jpg-2498d9015de5ccaa68ff5951e58cbfd4.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/env/tex/brick_wall_02_diff.jpg"
-dest_files=["res://.godot/imported/brick_wall_02_diff.jpg-2498d9015de5ccaa68ff5951e58cbfd4.ctex"]
+dest_files=["res://.godot/imported/brick_wall_02_diff.jpg-2498d9015de5ccaa68ff5951e58cbfd4.s3tc.ctex", "res://.godot/imported/brick_wall_02_diff.jpg-2498d9015de5ccaa68ff5951e58cbfd4.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
@@ -23,7 +25,7 @@ compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
 compress/normal_map=0
 compress/channel_pack=0
-mipmaps/generate=false
+mipmaps/generate=true
 mipmaps/limit=-1
 roughness/mode=0
 roughness/src_normal=""
