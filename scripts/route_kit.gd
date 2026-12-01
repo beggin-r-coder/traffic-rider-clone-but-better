@@ -693,11 +693,25 @@ static func _kit_items(road: Road, side: float, row: int, up_to: float) -> Array
 			e = _kit[idx]
 		var w: float = e["w"]
 		var d: float = e["d"]
-		# Placement frame (road.xform-like): local X = across the road, local Z = along it.
-		# Turn the building a quarter so its shorter side is the depth from the street.
-		var rot := 0 if (w <= d or w < 40.0) else 1          # quarter turns
-		if r.randf() < 0.5:
-			rot += 2
+		# Placement frame: local X = across the road (+X = right of the road), local Z = along it.
+		# Turn the building so its most complete facade faces the road (buildings cut out of a block
+		# have open backs); among near-equal faces prefer the shallower depth.
+		var faces: Array = e.get("faces", [1.0, 1.0, 1.0, 1.0])
+		var dirs := [Vector3.RIGHT, Vector3.LEFT, Vector3.BACK, Vector3.FORWARD]
+		var to_road := Vector3(-side, 0, 0)
+		var best := -1.0
+		var rot := 0
+		for qt in 4:
+			var rb := Basis(Vector3.UP, PI * 0.5 * qt)
+			var score := 0.0
+			for k in 4:
+				if (rb * (dirs[k] as Vector3)).dot(to_road) > 0.9:
+					score = float(faces[k])
+			var dep := w if qt % 2 == 0 else d
+			score *= 1.0 - 0.15 * clampf(dep / 80.0, 0.0, 1.0)
+			if score > best:
+				best = score
+				rot = qt
 		var along := d if rot % 2 == 0 else w
 		var depth := w if rot % 2 == 0 else d
 		if row == 0 and depth > 75.0:

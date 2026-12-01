@@ -199,7 +199,18 @@ func _bake(key: String, scene: Node) -> void:
 		if w > 140.0 or d > 140.0:
 			print("[citybake] skip oversize cluster %.0fx%.0f h%.0f" % [w, d, h])
 			continue
-		var base := Vector3(ab.get_center().x, ab.position.y, ab.get_center().z)
+		# Stand the building on the foot of its walls (tall pieces), not on the lowest piece: on the
+		# sloping source streets a step or kerb running downhill would lift the whole building.
+		var foot := INF
+		for i in members:
+			var mab: AABB = keep[i][2]
+			if mab.size.y >= tall_h:
+				foot = minf(foot, mab.position.y)
+		if foot == INF:
+			foot = ab.position.y
+		var base := Vector3(ab.get_center().x, foot, ab.get_center().z)
+		# Finished facade area per side (+X, -X, +Z, -Z): cut-out buildings have open backs.
+		var faces := [0.0, 0.0, 0.0, 0.0]
 		# group member triangles by material
 		var by_mat := {}
 		for i in members:
@@ -220,7 +231,22 @@ func _bake(key: String, scene: Node) -> void:
 				var v: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
 				var nn = arr[Mesh.ARRAY_NORMAL]
 				var uv = arr[Mesh.ARRAY_TEX_UV]
-				for t in (keep[i][1] as PackedInt32Array):
+				var tri: PackedInt32Array = keep[i][1]
+				for q in range(0, tri.size(), 3):
+					var a := v[tri[q]]
+					var b := v[tri[q + 1]]
+					var c := v[tri[q + 2]]
+					var cr := (b - a).cross(c - a)
+					var area := cr.length() * 0.5 * k * k
+					if area <= 0.0 or abs(cr.normalized().y) > 0.5:
+						continue
+					# Outward from the building centre (winding is unreliable in these packs).
+					var ctr := (a + b + c) / 3.0 - ab.get_center()
+					if absf(ctr.x) * ab.size.z > absf(ctr.z) * ab.size.x:
+						faces[0 if ctr.x > 0.0 else 1] += area
+					else:
+						faces[2 if ctr.z > 0.0 else 3] += area
+				for t in tri:
 					if nn != null:
 						stool.set_normal(nn[t])
 					if uv != null:
@@ -245,7 +271,7 @@ func _bake(key: String, scene: Node) -> void:
 			out_tris += (sarr[Mesh.ARRAY_INDEX] as PackedInt32Array).size() / 3
 		var path := "res://assets/city/bld_%s_%02d.res" % [key, n_out]
 		ResourceSaver.save(mesh, path)
-		catalogue.append({"path": path, "w": w, "d": d, "h": h, "src": key, "tris": out_tris, "src_tris": tris,
+		catalogue.append({"path": path, "w": w, "d": d, "h": h, "src": key, "tris": out_tris, "src_tris": tris, "faces": faces,
 			"pos": [base.x * k, base.z * k]})
 		print("[citybake] %s %.0fx%.0f h%.0f tris %d -> %d, %d mats" % [path, w, d, h, tris, out_tris, by_mat.size()])
 		n_out += 1
