@@ -63,11 +63,11 @@ static func _load_kit() -> void:
 static func ensure_materials(night: bool, wet: bool) -> void:
 	_load_kit()
 	if kit_mat:
-		kit_mat.set_shader_parameter("neon", 1.5 if (night or wet) else 0.45)
-		kit_mat.set_shader_parameter("windows", 0.9 if night else (0.25 if wet else 0.0))
+		kit_mat.set_shader_parameter("neon", 1.9 if (night or wet) else 0.45)
+		kit_mat.set_shader_parameter("windows", 1.3 if night else (0.25 if wet else 0.0))
 		kit_mat.set_shader_parameter("wet", 1.0 if wet else 0.0)
 		for m in _neon_mats:
-			(m as StandardMaterial3D).emission_energy_multiplier = 3.2 if (night or wet) else 1.2
+			(m as StandardMaterial3D).emission_energy_multiplier = 3.8 if (night or wet) else 1.2
 	if building_mat == null:
 		building_mat = ShaderMaterial.new()
 		building_mat.shader = preload("res://shaders/building.gdshader")

@@ -48,7 +48,7 @@ void fragment() {
 		vec3 glass = mix(vec3(0.05, 0.07, 0.1), vec3(0.12, 0.15, 0.2), hash(id));
 		alb = mix(alb * 0.8, glass, win * 0.85);
 		float hv = hash(id + floor(v_wpos.xz * 0.01));
-		lit_win = win * step(0.8, hv) * (0.4 + 0.6 * hash(id * 1.7));
+		lit_win = win * step(0.72, hv) * (0.4 + 0.6 * hash(id * 1.7));
 	}
 	ALBEDO = alb;
 	float lum = dot(alb, vec3(0.299, 0.587, 0.114));
@@ -60,6 +60,6 @@ void fragment() {
 	if (textured && v_emit < 0.01) {
 		e += alb * vec3(1.15, 1.0, 0.8) * smoothstep(0.45, 0.8, lum) * windows;
 	}
-	e += mix(vec3(1.0, 0.78, 0.5), vec3(0.75, 0.85, 1.0), step(0.5, fract(lit_win * 7.0))) * lit_win * windows * 0.45;
+	e += mix(vec3(1.0, 0.78, 0.5), vec3(0.75, 0.85, 1.0), step(0.5, fract(lit_win * 7.0))) * lit_win * windows * 0.55;
 	EMISSION = e;
 }

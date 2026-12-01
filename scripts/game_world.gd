@@ -320,6 +320,10 @@ func _build_environment() -> void:
 		sun.shadow_enabled = false
 		env.glow_intensity = 0.9
 		env.glow_hdr_threshold = 0.9
+	# City at night: light spill from windows, signs and street lamps lifts the shadows.
+	if Game.route == Game.Route.CITY and tod == Game.TimeOfDay.NIGHT:
+		amb_energy *= 2.6
+		env.tonemap_exposure *= 1.25
 	env.ambient_light_energy = amb_energy
 	# Fog takes the horizon colour of the panorama so the land melts into the sky.
 	var hz: Color = info["horizon"]
