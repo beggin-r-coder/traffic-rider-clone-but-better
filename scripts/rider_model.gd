@@ -388,7 +388,7 @@ func _build_fp_arms() -> void:
 			var m: Material = mi.mesh.surface_get_material(si)
 			if m is BaseMaterial3D:
 				m = m.duplicate()
-				(m as BaseMaterial3D).cull_mode = BaseMaterial3D.CULL_BACK
+				(m as BaseMaterial3D).cull_mode = BaseMaterial3D.CULL_DISABLED   # sleeve lining shows, not a hole
 			out.surface_set_material(out.get_surface_count() - 1, m)
 		if out.get_surface_count() == 0:
 			continue
@@ -817,7 +817,9 @@ func _fp_forearm(side: float) -> void:
 	var ax := cur.cross(want)
 	if ax.length() < 1e-6:
 		return
-	var r := Basis(ax.normalized(), cur.angle_to(want))
+	# Only a gentle nudge: re-aiming the whole way bent the wrist into an unnatural hook (the
+	# sleeve's inside is drawn now, so its open end no longer reads as hollow).
+	var r := Basis(ax.normalized(), minf(cur.angle_to(want) * 0.35, deg_to_rad(20.0)))
 	var hand_b := _g[hand].basis
 	_rot_basis(fore, r, wrist)
 	# Undo the rotation on the hand and fingers (grip unchanged).
@@ -1061,8 +1063,14 @@ func _pose_arm(side: float) -> void:
 	var p1 := (predicted - fa * predicted.dot(fa)).normalized()
 	var p2 := (knuckle_line - fa * knuckle_line.dot(fa)).normalized()
 	var twist := atan2(p1.cross(p2).dot(fa), p1.dot(p2))
-	_rot(fore, fa, twist * 0.8, _g[fore].origin)
-	_rot(hand, fa, -twist * 0.8, _g[hand].origin)
+	last_twist[side] = twist
+	# Spread the pronation along the arm instead of piling it on one joint: the forearm takes about
+	# half (rolled about its own axis), the wrist keeps the rest, and the upper-arm bone alone (its
+	# children stay put) rolls a quarter so the elbow skin isn't wrung either.
+	_rot(fore, fa, twist * 0.55, _g[fore].origin)
+	_rot(hand, fa, -twist * 0.55, _g[hand].origin)
+	var ua := (_g[fore].origin - _g[arm].origin).normalized()
+	_g[arm].basis = Basis(ua, twist * 0.25) * _g[arm].basis
 	# Nudge the hand so the middle knuckle sits exactly on its spot (bone lengths differ per finger).
 	_move(hand, knuckles - _knuckle(sd))
 
@@ -1254,6 +1262,7 @@ func _knee_hinge(up_leg: int, leg: int, foot: int) -> void:
 		var ang := atan2(cur.cross(want).dot(ax), cur.dot(want))
 		_g[b].basis = Basis(ax, ang) * _g[b].basis
 
+var last_twist := {1.0: 0.0, -1.0: 0.0}   # tools: hand-vs-forearm twist (rad) per side
 var _elbow_out := {}           # side -> (value, velocity): eased extra elbow swing for tank clearance
 var _knee_out := {}
 var _frame_dt := 1.0 / 60.0

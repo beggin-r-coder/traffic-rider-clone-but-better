@@ -722,11 +722,13 @@ static func _kit_items(road: Road, side: float, row: int, up_to: float) -> Array
 			e_off = Road.RAIL_D + 7.0 + 80.0 + depth * 0.5 + r.randf_range(0.0, 40.0)
 		var sc := float(q["s"]) + along * 0.5
 		(q["items"] as Array).append([sc, idx, rot, e_off, along, depth, r.randi()])
-		q["s"] = float(q["s"]) + along + r.randf_range(1.5, 7.0)
+		q["s"] = float(q["s"]) + along + r.randf_range(0.3, 2.0)   # near-continuous street wall
 	return q["items"]
 
 static func _city_kit(road: Road, s0: float, s1: float) -> Node3D:
 	var root := Node3D.new()
+	var panels := SurfaceTool.new()
+	panels.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for side: float in [-1.0, 1.0]:
 		for row in [0, 1]:
 			for it in _kit_items(road, side, row, s1 + 200.0):
@@ -748,9 +750,51 @@ static func _city_kit(road: Road, s0: float, s1: float) -> Node3D:
 				mi.transform = Transform3D(basis, p)
 				mi.visibility_range_end = 700.0 if row == 0 else 1100.0
 				root.add_child(mi)
+				_close_open_sides(panels, e, mi.transform)
 				if row == 0:
 					_neon_dress(root, road, sc, side, float(it[3]) - float(it[5]) * 0.5, float(it[4]), int(it[6]))
+	var pm := MeshInstance3D.new()
+	pm.mesh = panels.commit()
+	pm.material_override = building_mat
+	root.add_child(pm)
 	return root
+
+## Buildings cut out of a packed block have open (never modelled) sides. Close every side whose
+## finished facade covers less than ~45% of it with a wall panel (procedural facade: floors,
+## windows, lit at night), set just inside the footprint so real facade detail stays in front.
+static func _close_open_sides(st: SurfaceTool, e: Dictionary, xf: Transform3D) -> void:
+	var w: float = e["w"]
+	var d: float = e["d"]
+	var h: float = e["h"]
+	var faces: Array = e.get("faces", [1.0, 1.0, 1.0, 1.0])
+	var hw := w * 0.5 - 0.35
+	var hd := d * 0.5 - 0.35
+	var tint := Color(0.42, 0.42, 0.44, fmod(absf(w * 7.31 + d * 3.17), 0.9))
+	for k in 4:
+		var side_len := d if k < 2 else w
+		var cov := float(faces[k]) / maxf(side_len * h, 1.0)
+		if cov >= 0.45:
+			continue
+		var top := h * (0.97 if cov < 0.15 else 0.85)
+		var a: Vector3
+		var b: Vector3
+		match k:
+			0:
+				a = Vector3(hw, 0, -hd); b = Vector3(hw, 0, hd)
+			1:
+				a = Vector3(-hw, 0, hd); b = Vector3(-hw, 0, -hd)
+			2:
+				a = Vector3(hw, 0, hd); b = Vector3(-hw, 0, hd)
+			_:
+				a = Vector3(-hw, 0, -hd); b = Vector3(hw, 0, -hd)
+		var n := xf.basis * (b - a).cross(Vector3.UP).normalized()
+		var len := a.distance_to(b)
+		var quad := [[a, Vector2(0, 0)], [b, Vector2(len, 0)], [b + Vector3.UP * top, Vector2(len, top)], [a + Vector3.UP * top, Vector2(0, top)]]
+		st.set_color(tint)
+		for i in [0, 2, 1, 0, 3, 2]:
+			st.set_normal(n)
+			st.set_uv(quad[i][1])
+			st.add_vertex(xf * (quad[i][0] as Vector3))
 
 ## Neon at street level on the road-facing front: a fascia strip, sometimes a vertical blade sign.
 static func _neon_dress(root: Node3D, road: Road, sc: float, side: float, e_front: float, along: float, seed: int) -> void:

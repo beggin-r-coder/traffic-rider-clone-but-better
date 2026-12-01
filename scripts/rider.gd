@@ -5,6 +5,7 @@ class_name Rider
 
 signal crashed(reason: String)
 signal gear_changed(gear: int)
+signal shift_result(kind: String)     # manual gearbox: "match", "rough", "overrev", "limit"
 
 const G := 9.81
 # Performance comes from the selected bike (BikeDefs).
@@ -95,6 +96,10 @@ var fx: RaceFx
 const SHOW_RIDER := true
 var model: RiderModel
 var _clutch_t := 0.0
+var _blip_t := 9.0          # time since the throttle was last blipped open (rev-matching)
+var _bad_shift := 0.0       # rear-wheel chirp / slide from a downshift without a blip
+var _limiter_t := 0.0
+var autopilot_shifts := false   # autopilot / tests drive: keep the automatic gearbox
 var _thrown: Node3D
 var _thrown_vel := Vector3.ZERO
 var _thrown_spin := Vector3.ZERO
@@ -212,6 +217,43 @@ func simulate(dt: float) -> void:
 		scrape = 1.0
 		_cam_shake = maxf(_cam_shake, 0.5)
 
+## Manual gearbox.
+func shift_up() -> void:
+	if is_crashed or gear >= 6 or shift_timer > 0.0:
+		return
+	gear += 1
+	shift_timer = 0.1
+	_clutch_t = 0.25
+	gear_changed.emit(gear)
+	_cam_shake = maxf(_cam_shake, 0.2)
+	_shift_kick = 1.0
+
+## Downshift: the engine must spin up to the new gear's revs. Blip the throttle just before
+## (within 0.45 s) and it is rev-matched and smooth; without a blip the engine braking snatches the
+## rear wheel: a chirp, the rear steps out and the bike lurches. Refused if it would over-rev.
+func shift_down() -> void:
+	if is_crashed or gear <= 1 or shift_timer > 0.0:
+		return
+	var new_rpm: float = v / (GEAR_TOP[gear - 2] * top_mult) * REDLINE
+	if new_rpm > REDLINE * 1.04:
+		shift_result.emit("overrev")
+		return
+	var jump := new_rpm - rpm
+	gear -= 1
+	shift_timer = 0.12
+	_clutch_t = 0.3
+	gear_changed.emit(gear)
+	var matched := _blip_t < 0.45 or jump < REDLINE * 0.04
+	if matched:
+		rpm = maxf(rpm, new_rpm)
+		if jump > REDLINE * 0.04:
+			shift_result.emit("match")
+	else:
+		_bad_shift = clampf(jump / (REDLINE * 0.45), 0.25, 1.0)
+		v = maxf(v - _bad_shift * 1.6, 0.0)       # engine-braking snatch
+		_cam_shake = maxf(_cam_shake, 0.5 * _bad_shift)
+		shift_result.emit("rough")
+
 func _engine(dt: float) -> void:
 	var top: float = GEAR_TOP[gear - 1] * top_mult
 	var wheel_rpm := v / top * REDLINE
@@ -221,9 +263,13 @@ func _engine(dt: float) -> void:
 		slip_rpm = lerpf(IDLE_RPM, 6500.0 * REDLINE / 14000.0, throttle) * clampf(1.0 - v / 14.0, 0.0, 1.0)
 	var target_rpm := maxf(wheel_rpm, maxf(slip_rpm, IDLE_RPM))
 	rpm = lerpf(rpm, target_rpm, 1.0 - exp(-18.0 * dt))
-	# Auto gearbox.
+	_blip_t = 0.0 if throttle > 0.45 else _blip_t + dt
+	_bad_shift = move_toward(_bad_shift, 0.0, dt * 1.8)
 	if shift_timer > 0.0:
 		shift_timer -= dt
+	elif Game.manual_gears and controls_enabled and not autopilot_shifts:
+		pass                      # manual: the rider shifts (shift_up / shift_down)
+	# Auto gearbox.
 	elif gear < 6 and rpm > REDLINE * 0.95 and throttle > 0.1:
 		gear += 1
 		shift_timer = 0.16
@@ -240,6 +286,14 @@ func _engine(dt: float) -> void:
 	var x := clampf(rpm / REDLINE, 0.0, 1.0)
 	var power_curve := 0.32 + 0.68 * smoothstep(0.18, 0.88, x) - 0.15 * smoothstep(0.96, 1.02, x)
 	var thr := throttle if shift_timer <= 0.0 else throttle * 0.15
+	# Manual: rev limiter (fuel cut bouncing off the redline).
+	if Game.manual_gears and controls_enabled and not autopilot_shifts:
+		if rpm > REDLINE * 1.01:
+			_limiter_t = 0.08
+		if _limiter_t > 0.0:
+			_limiter_t -= dt
+			thr = 0.0
+			rpm = minf(rpm, REDLINE * 1.015)
 	_tyres_and_forces(dt, thr, power_curve)
 	v = maxf(v + accel * dt, 0.0)
 	# Power wheelie.
@@ -536,6 +590,8 @@ func update_visuals(dt: float) -> void:
 		sl_t = -signf(curvature + turn * 0.001) * deg_to_rad(5.0) * slip_rear
 	elif brake > 0.92 and v > 30.0 and absf(turn) > 0.6 and absf(lean) < 0.3 and fz_rear < MASS * G * 0.12:
 		sl_t = -signf(turn) * deg_to_rad(3.0)
+	if _bad_shift > 0.05:
+		sl_t += deg_to_rad(4.0) * _bad_shift * (1.0 if fmod(_bad_shift * 37.0, 2.0) > 1.0 else -1.0)
 	rear_slide = lerpf(rear_slide, sl_t, 1.0 - exp(-2.5 * dt))
 	var rear := Vector3(0, 0, bike.wheelbase * 0.5)
 	var front := Vector3(0, 0, -bike.wheelbase * 0.5)
@@ -556,6 +612,7 @@ func update_visuals(dt: float) -> void:
 		t_cam = t_cam * Transform3D(cb, front - cb * front)
 	# Tyre smoke / skid marks when the rear slides or the brakes are at the limit at speed.
 	tyre_fx = maxf(clampf(absf(rear_slide) / deg_to_rad(5.0), 0.0, 1.0), maxf(slip_rear, slip_front * 0.8))
+	tyre_fx = maxf(tyre_fx, _bad_shift * 0.9)
 	if fx == null and get_parent():
 		fx = RaceFx.new()
 		get_parent().add_child(fx)

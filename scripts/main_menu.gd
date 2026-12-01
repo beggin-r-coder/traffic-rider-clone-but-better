@@ -511,6 +511,7 @@ func _build_settings(parent: Control) -> void:
 			["cycle", "Steering", ["Tilt", "Touch buttons"], func(): return Game.steering, func(i): Game.steering = i],
 			["slider", "Tilt sensitivity", 0.5, 2.0, func(): return Game.tilt_sensitivity, func(x): Game.tilt_sensitivity = x],
 			["slider", "Button sensitivity", 0.3, 2.0, func(): return Game.button_sensitivity, func(x): Game.button_sensitivity = x],
+			["cycle", "Gearbox", ["Automatic", "Manual"], func(): return 1 if Game.manual_gears else 0, func(i): Game.manual_gears = i == 1],
 			["cycle", "Steering assist", ["Off (pro lean)", "On"], func(): return 1 if Game.assist else 0, func(i): Game.assist = i == 1],
 		],
 		"CAMERA": [

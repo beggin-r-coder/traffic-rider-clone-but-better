@@ -28,6 +28,7 @@ var cam_pitch: float = -11.0          # degrees, negative = looking down
 var handling: int = 0                # 0 Assisted, 1 Advanced, 2 Simulation (RidingConfig presets)
 var camera_effects: float = 1.0       # 0..1 scales camera shake, FOV kicks, lean following
 var debug_overlay: bool = false       # riding telemetry overlay (F3)
+var manual_gears: bool = false    # manual gearbox (shift buttons, rev-matching)
 var motion_blur: bool = true      # speed blur on the screen sides (passing cars)
 var distance_blur: bool = true    # subtle depth of field far down the road
 var helmet_view: bool = false     # helmet visor frame over the cockpit view
@@ -38,6 +39,7 @@ var quality: int = 1               # 0 low, 1 medium, 2 high
 # --- progress (persisted) ---
 var best_scores := {}              # mode(int) -> score
 var best_distance := 0.0
+const TEST_UNLIMITED_CASH := true
 var cash := 0
 var bike_color := 0
 var bike := 0                      # index into BikeDefs.LIST
@@ -79,6 +81,8 @@ func _ready() -> void:
 	if has_flag("time"):
 		var t := String(flag("time", "day"))
 		time_of_day = maxi(0, ["day", "sunset", "night", "cloudy"].find(t))
+	if has_flag("manual"):
+		manual_gears = true
 	if has_flag("nomotionblur"):
 		motion_blur = false
 	if has_flag("nodistblur"):
@@ -91,11 +95,14 @@ func _ready() -> void:
 		view = View.CHASE if flag("view", "fp") == "chase" else View.FIRST_PERSON
 	if has_flag("touch"):
 		steering = Steering.TOUCH
+	# TESTING: unlimited coins so every bike / upgrade / paint can be tried. Set to false to ship.
+	if TEST_UNLIMITED_CASH:
+		cash = maxi(cash, 9_999_999)
 	if has_flag("cash"):
 		cash = int(flag("cash", "0"))
 	if has_flag("bike"):
 		var bf := String(flag("bike", "0"))
-		bike = int(bf) if bf.is_valid_int() else maxi(0, ["r1", "h2", "zx6r"].find(bf))
+		bike = int(bf) if bf.is_valid_int() else maxi(0, ["r1", "zx6r"].find(bf))
 	if has_flag("paint"):
 		bike_color = int(flag("paint", "0"))
 	if has_flag("chase-height"):
@@ -201,6 +208,7 @@ func save() -> void:
 	c.set_value("settings", "assist", assist)
 	c.set_value("settings", "helmet_view", helmet_view)
 	c.set_value("settings", "motion_blur", motion_blur)
+	c.set_value("settings", "manual_gears", manual_gears)
 	c.set_value("settings", "distance_blur", distance_blur)
 	c.set_value("settings", "handling", handling)
 	c.set_value("settings", "camera_effects", camera_effects)
@@ -213,6 +221,10 @@ func save() -> void:
 	c.set_value("progress", "bike_color", bike_color)
 	c.set_value("progress", "upgrades", upgrades)
 	c.set_value("progress", "bike", bike)
+	var ids: Array = []
+	for i in BikeDefs.count():
+		ids.append(BikeDefs.get_def(i)["id"])
+	c.set_value("progress", "bike_ids", ids)
 	c.set_value("progress", "owned_bikes", owned_bikes)
 	c.set_value("run", "mode", mode)
 	c.set_value("run", "time_of_day", time_of_day)
@@ -237,6 +249,7 @@ func load_save() -> void:
 	assist = c.get_value("settings", "assist", assist)
 	helmet_view = c.get_value("settings", "helmet_view", helmet_view)
 	motion_blur = c.get_value("settings", "motion_blur", motion_blur)
+	manual_gears = c.get_value("settings", "manual_gears", manual_gears)
 	distance_blur = c.get_value("settings", "distance_blur", distance_blur)
 	handling = c.get_value("settings", "handling", handling)
 	camera_effects = c.get_value("settings", "camera_effects", camera_effects)
@@ -249,6 +262,21 @@ func load_save() -> void:
 	bike_color = c.get_value("progress", "bike_color", 0)
 	bike = c.get_value("progress", "bike", 0)
 	owned_bikes = c.get_value("progress", "owned_bikes", [0])
+	# Saves store bikes by list position: map an older list (with the removed H2) onto the current one.
+	var old_ids: Array = c.get_value("progress", "bike_ids", ["r1", "h2", "zx6r"])
+	var cur_ids: Array = []
+	for i in BikeDefs.count():
+		cur_ids.append(BikeDefs.get_def(i)["id"])
+	if old_ids != cur_ids:
+		var remap := func(i: int) -> int:
+			return cur_ids.find(old_ids[i]) if i >= 0 and i < old_ids.size() else -1
+		bike = maxi(0, remap.call(bike))
+		var ob: Array = []
+		for i in owned_bikes:
+			var n: int = remap.call(int(i))
+			if n >= 0 and not n in ob:
+				ob.append(n)
+		owned_bikes = ob if not ob.is_empty() else [0]
 	if not bike in owned_bikes:
 		bike = 0
 	var up: Dictionary = c.get_value("progress", "upgrades", {})

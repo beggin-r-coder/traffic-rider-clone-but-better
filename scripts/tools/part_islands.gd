@@ -9,7 +9,7 @@ func _ready() -> void:
 func _run() -> void:
 	var id := String(Game.flag("islands", "r1"))
 	var bike := BikeVisual.new()
-	bike.def = BikeDefs.get_def(maxi(0, ["r1", "h2", "zx6r"].find(id)))
+	bike.def = BikeDefs.get_def(maxi(0, ["r1", "zx6r"].find(id)))
 	add_child(bike)
 	await get_tree().process_frame
 	var t0 := Time.get_ticks_msec()

@@ -172,7 +172,7 @@ Turn on **Settings -> Debug telemetry** (or F3 / `--telemetry`).
 | Load transfer, front/rear loads | complete |
 | Suspension front/rear, load driven, road input | complete: fork lowers + front wheel slide along the fork axis, swingarm + rear wheel pivot at the swingarm bolt; rear shock body/shaft not separately animated |
 | Aero drag from tuck | complete |
-| Engine torque curve, gears, engine braking, shift cut | existing, now force based |
+| Engine torque curve, gears, engine braking, shift cut | existing, now force based; manual gearbox option (Settings > Controls > Gearbox, HUD UP/DOWN buttons, E/Q keys): rev limiter, downshift rev-matching (blip within 0.45 s = smooth + bonus; no blip = rear chirp/slide and a speed snatch), over-rev downshifts refused. `--handlingtest --geartest` |
 | Wheelie | disabled by request (`Rider.WHEELIES_ENABLED`); stoppie from rear load |
 | Rider tuck / brake posture / hang-off / knee / head / chicane transitions | complete (springs, staggered, interruptible) |
 | Leg dangle phase machine | complete |

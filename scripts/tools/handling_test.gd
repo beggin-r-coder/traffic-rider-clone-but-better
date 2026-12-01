@@ -35,6 +35,10 @@ func _step(r: Rider, dt: float) -> void:
 
 func _run() -> void:
 	var dt := 1.0 / 60.0
+	if Game.has_flag("geartest"):
+		await _gear_test(dt)
+		get_tree().quit()
+		return
 	print("[handling] preset: 0 Assisted, 1 Advanced, 2 Simulation")
 	# 1. Standing start.
 	var r := _new_rider(0.0, 0)
@@ -111,3 +115,55 @@ func _run() -> void:
 		r.queue_free()
 	print("[handling] NaN/inf failures: %d" % failures)
 	get_tree().quit()
+
+func _gear_test(dt: float) -> void:
+	Game.manual_gears = true
+	var r := _new_rider(0.0, 0)
+	r.controls_enabled = true
+	var log := []
+	r.shift_result.connect(func(k): log.append(k))
+	var t := 0.0
+	# Hold first gear at full throttle: limiter.
+	while t < 4.0:
+		r.throttle = 1.0
+		_step(r, dt)
+		t += dt
+	print("[gear] after 4 s in 1st: %.0f km/h rpm %.0f (redline %.0f)" % [r.kmh(), r.rpm, r.REDLINE])
+	for g in 3:
+		r.shift_up()
+		var t2 := 0.0
+		while t2 < 2.5:
+			r.throttle = 1.0
+			_step(r, dt)
+			t2 += dt
+		print("[gear] gear %d: %.0f km/h rpm %.0f" % [r.gear, r.kmh(), r.rpm])
+	# Brake to ~110 km/h, then downshift without a blip (throttle closed).
+	while r.kmh() > 110.0:
+		r.throttle = 0.0
+		r.brake = 1.0
+		_step(r, dt)
+	r.brake = 0.0
+	for i in 40:
+		r.throttle = 0.0
+		_step(r, dt)
+	var v0 := r.kmh()
+	r.shift_down()
+	print("[gear] no-blip downshift: %s, speed %.1f -> %.1f, rpm %.0f, bad %.2f" % [log.back() if log.size() else "-", v0, r.kmh(), r.rpm, r._bad_shift])
+	for i in 60:
+		r.throttle = 0.0
+		_step(r, dt)
+	# Downshift with a blip.
+	r.throttle = 1.0
+	_step(r, dt)
+	r.throttle = 0.0
+	_step(r, dt)
+	v0 = r.kmh()
+	r.shift_down()
+	print("[gear] blipped downshift: %s, speed %.1f -> %.1f, rpm %.0f, bad %.2f" % [log.back() if log.size() else "-", v0, r.kmh(), r.rpm, r._bad_shift])
+	# Over-rev: try down to 1st at speed.
+	var gb := r.gear
+	r.shift_timer = 0.0
+	r.shift_down()
+	r.shift_timer = 0.0
+	r.shift_down()
+	print("[gear] over-rev attempts at %.0f km/h: gear %d -> %d, log %s" % [r.kmh(), gb, r.gear, str(log)])

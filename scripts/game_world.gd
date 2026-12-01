@@ -148,6 +148,7 @@ func _ready() -> void:
 			_shot_times = []
 			for x in String(Game.flag("times")).split(","):
 				_shot_times.append(float(x))
+	rider.autopilot_shifts = autopilot
 	if Game.has_flag("nocountdown") or autopilot:
 		countdown = 0.6 if autopilot else 0.0
 	if Game.has_flag("pauseshot"):

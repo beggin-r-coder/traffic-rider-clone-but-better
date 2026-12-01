@@ -19,6 +19,9 @@ var pedal_gas: Pedal
 var pedal_brake: Pedal
 var steer_l: Pedal
 var steer_r: Pedal
+var gear_up: Pedal
+var gear_dn: Pedal
+var gear_lbl: Label
 var pause_btn: Button
 var pause_panel: Control
 var over_panel: Control
@@ -151,6 +154,16 @@ func setup(w) -> void:
 	steer_r = Pedal.new()
 	steer_r.kind = "right"
 	root.add_child(steer_r)
+	gear_up = Pedal.new()
+	gear_up.kind = "up"
+	root.add_child(gear_up)
+	gear_dn = Pedal.new()
+	gear_dn.kind = "down"
+	root.add_child(gear_dn)
+	gear_lbl = _label("", 40, Color.WHITE)
+	gear_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	root.add_child(gear_lbl)
+	w.rider.shift_result.connect(_on_shift_result)
 	_layout_controls()
 	get_viewport().size_changed.connect(_layout_controls)
 
@@ -223,6 +236,21 @@ func _layout_controls() -> void:
 		pedal_brake.size = Vector2(pw, ph * 0.8)
 		steer_l.visible = false
 		steer_r.visible = false
+	# Manual gearbox: shift buttons on the left, above the steering arrows / brake.
+	var manual := Game.manual_gears
+	gear_up.visible = manual
+	gear_dn.visible = manual
+	gear_lbl.visible = manual
+	if manual:
+		var top_y := (vs.y - 170.0) if touch else (vs.y - ph * 0.8 - 22.0)
+		var bw := 96.0
+		var bh := 78.0
+		gear_dn.position = Vector2(26, top_y - bh - 14)
+		gear_dn.size = Vector2(bw, bh)
+		gear_up.position = Vector2(26, top_y - bh * 2 - 24)
+		gear_up.size = Vector2(bw, bh)
+		gear_lbl.position = Vector2(26 + bw + 10, top_y - bh * 1.5 - 44)
+		gear_lbl.size = Vector2(60, 60)
 
 func _panel(pos: Vector2, sz: Vector2) -> Panel:
 	var p := Panel.new()
@@ -273,6 +301,13 @@ func _input(e: InputEvent) -> void:
 	if e is InputEventScreenTouch:
 		if e.pressed:
 			var z := _zone_at(e.position)
+			if z == "up" or z == "down":
+				if z == "up":
+					world.rider.shift_up()
+				else:
+					world.rider.shift_down()
+				get_viewport().set_input_as_handled()
+				return
 			if z != "":
 				_touches[e.index] = z
 				get_viewport().set_input_as_handled()
@@ -285,10 +320,27 @@ func _input(e: InputEvent) -> void:
 				_touches[e.index] = z
 
 func _zone_at(p: Vector2) -> String:
-	for pd in [pedal_gas, pedal_brake, steer_l, steer_r]:
+	for pd in [pedal_gas, pedal_brake, steer_l, steer_r, gear_up, gear_dn]:
 		if pd.visible and pd.get_global_rect().grow(18).has_point(p):
 			return pd.kind
 	return ""
+
+func _unhandled_key_input(e: InputEvent) -> void:
+	if e is InputEventKey and e.pressed and not e.echo and Game.manual_gears and world and world.rider:
+		if e.keycode == KEY_E:
+			world.rider.shift_up()
+		elif e.keycode == KEY_Q:
+			world.rider.shift_down()
+
+func _on_shift_result(kind: String) -> void:
+	match kind:
+		"match":
+			show_message("REV MATCH  +100", 0.8)
+			world.score += 100
+		"rough":
+			show_message("ROUGH DOWNSHIFT", 0.8)
+		"overrev":
+			show_message("TOO FAST FOR GEAR %d" % (world.rider.gear - 1), 0.8)
 
 func _held(kind: String) -> bool:
 	return _touches.values().has(kind)
@@ -346,6 +398,11 @@ func recenter_tilt() -> void:
 
 func refresh(dt: float) -> void:
 	var r: Rider = world.rider
+	if gear_lbl.visible:
+		gear_lbl.text = str(r.gear)
+		gear_lbl.add_theme_color_override("font_color", Color(1, 0.3, 0.25) if r.rpm > r.REDLINE * 0.97 else Color.WHITE)
+		gear_up.active = false
+		gear_dn.active = false
 	score_lbl.text = _fmt(int(world.score))
 	dist_lbl.text = "%.2f km   %s" % [r.distance / 1000.0, Game.MODE_NAMES[Game.mode]]
 	var vs := root.get_viewport_rect().size
@@ -674,6 +731,12 @@ class Pedal extends Control:
 				draw_colored_polygon(PackedVector2Array([c + Vector2(-34, 0), c + Vector2(24, -36), c + Vector2(24, 36)]), col)
 			"right":
 				draw_colored_polygon(PackedVector2Array([c + Vector2(34, 0), c + Vector2(-24, -36), c + Vector2(-24, 36)]), col)
+			"up":
+				draw_colored_polygon(PackedVector2Array([c + Vector2(0, -30), c + Vector2(20, -2), c + Vector2(-20, -2)]), col)
+				_label("UP", col)
+			"down":
+				draw_colored_polygon(PackedVector2Array([c + Vector2(0, 0), c + Vector2(20, -28), c + Vector2(-20, -28)]), col)
+				_label("DOWN", col)
 
 	func _label(t: String, col: Color) -> void:
 		var f := ThemeDB.fallback_font
