@@ -120,6 +120,9 @@ func _ready() -> void:
 	MAX_LEAN = deg_to_rad(def["max_lean"])
 	base_handling = def["handling"]
 	rpm = IDLE_RPM
+	# Build the knee-slider sparks up front: creating them on the first knee-down compiled their
+	# shaders mid-corner (a visible hitch on phones).
+	_prebuild_sparks.call_deferred()
 	bike = BikeVisual.new()
 	bike.def = def
 	bike.name = "Bike"
@@ -291,6 +294,8 @@ func _engine(dt: float) -> void:
 	if Game.manual_gears and controls_enabled and not autopilot_shifts:
 		if rpm > REDLINE * 1.01:
 			_limiter_t = 0.08
+			if controls_enabled:
+				Haptics.pulse(10, 0.3, "limiter", 90)
 		if _limiter_t > 0.0:
 			_limiter_t -= dt
 			thr = 0.0
@@ -406,6 +411,8 @@ func _tyres_and_forces(dt: float, thr: float, power_curve: float) -> void:
 	if front_locked:
 		front_force = fx_f_max * 0.8
 	slip_front = clampf((bf / maxf(fx_f_max, 1.0) - 0.9) / 0.4, 0.0, 1.0)
+	if slip_front > 0.3 and brake > 0.3 and controls_enabled and v > 5.0:
+		Haptics.pulse(12, 0.35, "abs", 110)     # ABS pulsing through the lever
 	use_front = sqrt(pow(fy_f / maxf(mu_f * fz_front, 1.0), 2.0) + pow(front_force / maxf(mu_f * fz_front, 1.0), 2.0))
 	use_rear = sqrt(pow(fy_r / maxf(mu_r * fz_rear, 1.0), 2.0) + pow(rear_force / maxf(mu_r * fz_rear, 1.0), 2.0))
 	# --- aero: drag area follows the rider's posture (upright -> crouch -> full tuck) ---
@@ -755,7 +762,14 @@ func _update_knee(dt: float) -> void:
 		_knee_sparks.global_position = Vector3(kp.x, ground + 0.02, kp.z)
 		_knee_sparks.amount_ratio = clampf((0.10 - h) / 0.06, 0.25, 1.0)
 		_knee_sparks.emitting = true
+		if controls_enabled:
+			Haptics.pulse(8, 0.15 + 0.2 * _knee_sparks.amount_ratio, "knee", 70)
 	elif _knee_sparks:
+		_knee_sparks.emitting = false
+
+func _prebuild_sparks() -> void:
+	if _knee_sparks == null and get_parent():
+		_knee_sparks = _make_knee_sparks()
 		_knee_sparks.emitting = false
 
 func _make_knee_sparks() -> GPUParticles3D:

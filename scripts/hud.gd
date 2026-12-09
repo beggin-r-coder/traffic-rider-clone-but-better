@@ -325,20 +325,24 @@ func _zone_at(p: Vector2) -> String:
 			return pd.kind
 	return ""
 
-func _unhandled_key_input(e: InputEvent) -> void:
-	if e is InputEventKey and e.pressed and not e.echo and Game.manual_gears and world and world.rider:
-		if e.keycode == KEY_E:
-			world.rider.shift_up()
-		elif e.keycode == KEY_Q:
-			world.rider.shift_down()
+func _unhandled_input(e: InputEvent) -> void:
+	# Keyboard E/Q and gamepad shoulder buttons (see the shift_up / shift_down actions).
+	if e.is_echo() or not (Game.manual_gears and world and world.rider):
+		return
+	if e.is_action_pressed("shift_up"):
+		world.rider.shift_up()
+	elif e.is_action_pressed("shift_down"):
+		world.rider.shift_down()
 
 func _on_shift_result(kind: String) -> void:
 	match kind:
 		"match":
 			show_message("REV MATCH  +100", 0.8)
 			world.score += 100
+			Haptics.pulse(18, 0.45)
 		"rough":
 			show_message("ROUGH DOWNSHIFT", 0.8)
+			Haptics.pulse(60, 0.8)
 		"overrev":
 			show_message("TOO FAST FOR GEAR %d" % (world.rider.gear - 1), 0.8)
 

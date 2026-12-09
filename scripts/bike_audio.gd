@@ -34,6 +34,9 @@ var _crash: AudioStreamWAV
 var _shift: AudioStreamWAV
 var _bonus: AudioStreamWAV
 var _engine_bus := -1
+var _rev: AudioEffectReverb
+var _rev_base := 0.0
+var _rev_boost := 0.0           # brief extra echo when passing close to a car
 var _wind_bus := -1
 var _wind_t := 0.0
 var _lp_engine: AudioEffectLowPassFilter
@@ -53,6 +56,26 @@ func _ready() -> void:
 	comp.threshold = -10.0
 	comp.ratio = 3.0
 	AudioServer.add_bus_effect(_engine_bus, comp)
+	# Acoustic space: engine echo off buildings / trees / cliffs, sized per route.
+	if Game.quality >= 1:
+		_rev = AudioEffectReverb.new()
+		var preset: Array = {
+			Game.Route.CITY: [0.42, 0.35, 0.16, 0.012],      # room, damping, wet, predelay(s)
+			Game.Route.FOREST: [0.3, 0.6, 0.09, 0.02],
+			Game.Route.SNOW: [0.36, 0.45, 0.1, 0.03],
+			Game.Route.COAST: [0.25, 0.55, 0.06, 0.04],
+			Game.Route.DESERT: [0.2, 0.7, 0.035, 0.05],
+		}.get(Game.route, [0.3, 0.5, 0.08, 0.02])
+		_rev.room_size = preset[0]
+		_rev.damping = preset[1]
+		_rev.predelay_msec = preset[3] * 1000.0
+		_rev.predelay_feedback = 0.25 if Game.route == Game.Route.CITY else 0.1
+		_rev.spread = 0.8
+		_rev.hipass = 0.15
+		_rev.dry = 1.0
+		_rev_base = preset[2]
+		_rev.wet = _rev_base
+		AudioServer.add_bus_effect(_engine_bus, _rev)
 	_wind_bus = _make_bus("Wind")
 	_lp_wind = AudioEffectLowPassFilter.new()
 	_lp_wind.cutoff_hz = 800.0
@@ -248,6 +271,9 @@ func update(r: Rider, dt: float) -> void:
 			p.volume_db = linear_to_db(g) + load_db - 4.0
 		p.pitch_scale = clampf(rpm / ENGINE_RPMS[k], 0.5, 2.0)
 	_lp_engine.cutoff_hz = (lerpf(1400.0, 7000.0, _throttle_s) + rpm * 0.15) if not real_engine else lerpf(5000.0, 16000.0, _throttle_s)
+	if _rev:
+		_rev_boost = maxf(_rev_boost - dt * 2.5, 0.0)
+		_rev.wet = _rev_base + _rev_boost * 0.18
 	var sp := r.v
 	# Wind: grows with speed and gets violent past ~250 km/h (helmet buffeting).
 	var hi := smoothstep(62.0, 85.0, sp)
@@ -280,6 +306,10 @@ func _play(stream: AudioStreamWAV, vol_db: float, pitch: float = 1.0) -> void:
 
 func play_horn(vol_db: float = -7.0) -> void:
 	_play(_horn, vol_db, rng.randf_range(0.85, 1.15))
+
+## The engine note bouncing off a car side as you pass it.
+func pass_reflection(strength: float) -> void:
+	_rev_boost = maxf(_rev_boost, clampf(strength, 0.0, 1.0))
 
 func play_whoosh(speed: float, vol_db: float = -4.0) -> void:
 	_play(_whoosh, vol_db, clampf(0.8 + speed / 120.0, 0.8, 1.5))

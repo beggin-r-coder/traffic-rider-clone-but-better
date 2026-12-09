@@ -30,6 +30,7 @@ var combo := 0
 var combo_timer := 0.0
 var near_misses := 0
 var run_time := 0.0
+var perf: PerfGovernor
 var time_left := 60.0
 var next_checkpoint := 2500.0
 var oncoming_time := 0.0
@@ -126,6 +127,10 @@ func _ready() -> void:
 	hud.name = "HUD"
 	add_child(hud)
 	hud.setup(self)
+	perf = PerfGovernor.new()
+	perf.name = "PerfGovernor"
+	add_child(perf)
+	perf.setup(Game.quality, self)
 	if Game.has_flag("nohud"):
 		hud.visible = false
 	if Game.rain:
@@ -449,6 +454,53 @@ func _process(delta: float) -> void:
 	hud.refresh(dt)
 	audio.update(rider, dt)
 	_harness(dt)
+	if Game.has_flag("perfprobe"):
+		_perf_probe(delta)
+
+# Dev: logs averaged render/CPU costs (draw calls, objects, triangles are device independent).
+var _pp := {"n": 0, "dc": 0.0, "obj": 0.0, "tri": 0.0, "cpu": 0.0, "max_dc": 0.0, "t": 0.0}
+var _pp_dumped := false
+func _perf_probe(delta: float) -> void:
+	_pp["t"] += delta
+	if _sim_time < 2.0:
+		return
+	if not _pp_dumped:
+		_pp_dumped = true
+		# Visible geometry within 250 m of the camera, by top-level owner and kind.
+		var cam := get_viewport().get_camera_3d()
+		var groups := {}
+		var stack: Array[Node] = [self]
+		while not stack.is_empty():
+			var n: Node = stack.pop_back()
+			for c in n.get_children():
+				stack.append(c)
+			if n is GeometryInstance3D and (n as GeometryInstance3D).is_visible_in_tree():
+				var gi := n as GeometryInstance3D
+				if cam and gi.global_position.distance_to(cam.global_position) > 250.0 and not (gi is MultiMeshInstance3D):
+					continue
+				var top: Node = n
+				while top.get_parent() != self and top.get_parent() != null:
+					top = top.get_parent()
+				var surf := 1
+				if gi is MeshInstance3D and (gi as MeshInstance3D).mesh:
+					surf = (gi as MeshInstance3D).mesh.get_surface_count()
+				var key := "%s/%s" % [top.name, gi.get_class()]
+				groups[key] = groups.get(key, 0) + surf
+		var keys := groups.keys()
+		keys.sort_custom(func(a, b): return groups[a] > groups[b])
+		for k in keys.slice(0, 14):
+			print("[perf] group %s surfaces=%d" % [k, groups[k]])
+	var dc := Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)
+	_pp["n"] += 1
+	_pp["dc"] += dc
+	_pp["max_dc"] = maxf(_pp["max_dc"], dc)
+	_pp["obj"] += Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME)
+	_pp["tri"] += Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)
+	_pp["cpu"] += Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0
+	if _pp["t"] >= float(Game.flag("perfwin", "3")):
+		var n: float = maxf(_pp["n"], 1)
+		print("[perf] t=%.0f dc=%.0f max_dc=%.0f obj=%.0f tri=%.0fk cpu_ms=%.2f vram=%.0fMB nodes=%d" % [_sim_time, _pp["dc"] / n, _pp["max_dc"], _pp["obj"] / n, _pp["tri"] / n / 1000.0, _pp["cpu"] / n, Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576.0, int(Performance.get_monitor(Performance.OBJECT_NODE_COUNT))])
+		_pp = {"n": 0, "dc": 0.0, "obj": 0.0, "tri": 0.0, "cpu": 0.0, "max_dc": 0.0, "t": 0.0}
 
 func _step(dt: float) -> void:
 	match state:
@@ -595,10 +647,11 @@ func _on_near_miss(clearance: float, oncoming: bool) -> void:
 	hud.combo_flash()
 	if autopilot:
 		print("[autotest] %s clear=%.2f kmh=%.0f combo=%d +%d" % [label, clearance, rider.kmh(), combo, pts])
-	Input.vibrate_handheld(45 if close else 25, 0.9 if close else 0.5)
+	Haptics.pulse(45 if close else 25, 0.9 if close else 0.5)
 	rider.kick_fov(4.5 if close else 2.5)
 	if audio:
 		audio.play_whoosh(rider.v)
+		audio.pass_reflection(1.0)
 		if randf() < 0.45:
 			audio.play_horn()
 	if Game.mode == Game.Mode.TIME_TRIAL:
@@ -612,6 +665,7 @@ func _on_passed(clearance: float, rel_speed: float, oncoming: bool) -> void:
 		combo_timer = maxf(combo_timer, COMBO_WINDOW * 0.6)
 	if audio:
 		audio.play_whoosh(rel_speed, -13.0 + (PASS_LOUD - clearance) * 2.0)
+		audio.pass_reflection((PASS_LOUD - clearance) / PASS_LOUD)
 
 const PASS_LOUD := 2.8
 
@@ -623,14 +677,14 @@ func _on_gear(g: int) -> void:
 	if audio:
 		audio.on_shift(g)
 	if state == State.RIDING and g > 1:
-		Input.vibrate_handheld(12, 0.35)
+		Haptics.pulse(14, 0.4)
 
 func _on_crash(reason: String) -> void:
 	state = State.CRASHED
 	if audio:
 		audio.play_crash()
 	sparks.emitting = true
-	Input.vibrate_handheld(300, 1.0)
+	Haptics.pulse(320, 1.0)
 	hud.show_message("CRASHED", 2.0)
 	hud.show_retry(true)
 	# Slow motion at the moment of impact, easing back to real time (see _update_slowmo).
@@ -656,6 +710,8 @@ func _game_over() -> void:
 	state = State.OVER
 	_slowmo_t = -1.0
 	Engine.time_scale = 1.0
+	if perf:
+		perf.end_of_run(run_time)
 	hud.show_retry(false)
 	var earned := int(score / 25.0) + near_misses * 5
 	var is_best := Game.submit_run(Game.mode, int(score), rider.distance, earned)

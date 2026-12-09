@@ -530,7 +530,12 @@ func _build_settings(parent: Control) -> void:
 			["cycle", "Debug telemetry", ["Off", "On"], func(): return 1 if Game.debug_overlay else 0, func(i): Game.debug_overlay = i == 1],
 		],
 		"GRAPHICS & SOUND": [
-			["cycle", "Graphics", ["Low", "Medium", "High"], func(): return Game.quality, func(i): Game.quality = i],
+			["cycle", "Graphics", ["Low", "Medium", "High"], func(): return Game.quality, func(i): Game.quality = i; Game.auto_quality = false],
+			["cycle", "Auto graphics", ["Off", "On"], func(): return 1 if Game.auto_quality else 0, func(i): Game.auto_quality = i == 1],
+			["cycle", "Dynamic resolution", ["Off", "On"], func(): return 1 if Game.dynamic_resolution else 0, func(i): Game.dynamic_resolution = i == 1],
+			["cycle", "Frame rate", ["30 (battery)", "60", "90", "120"], func(): return maxi([30, 60, 90, 120].find(Game.frame_rate), 0), func(i): Game.frame_rate = [30, 60, 90, 120][i]; Engine.max_fps = Game.frame_rate],
+			["cycle", "Performance overlay", ["Off", "On"], func(): return 1 if Game.perf_overlay else 0, func(i): Game.perf_overlay = i == 1],
+			["cycle", "Vibration", ["Off", "On"], func(): return 1 if Game.vibration else 0, func(i): Game.vibration = i == 1],
 			["slider", "Volume", 0.0, 1.0, func(): return Game.sfx_volume, func(x): Game.sfx_volume = x],
 			["cycle", "Motion blur", ["Off", "On"], func(): return 1 if Game.motion_blur else 0, func(i): Game.motion_blur = i == 1],
 			["cycle", "Distance blur", ["Off", "On"], func(): return 1 if Game.distance_blur else 0, func(i): Game.distance_blur = i == 1],

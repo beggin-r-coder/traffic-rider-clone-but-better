@@ -35,6 +35,11 @@ var helmet_view: bool = false     # helmet visor frame over the cockpit view
 var assist: bool = true            # steering assist: auto-lean through road curves
 var sfx_volume: float = 0.9
 var quality: int = 1               # 0 low, 1 medium, 2 high
+var auto_quality: bool = true      # let the game move the graphics tier to keep the frame rate
+var dynamic_resolution: bool = true  # render 3D slightly smaller during heavy moments (HUD stays sharp)
+var frame_rate: int = 60           # frame-rate cap: 30 (battery), 60, 90, 120
+var perf_overlay: bool = false     # fps / frame time readout
+var vibration: bool = true         # haptic feedback
 
 # --- progress (persisted) ---
 var best_scores := {}              # mode(int) -> score
@@ -75,6 +80,8 @@ func _ready() -> void:
 			else:
 				flags[s] = true
 	if not has_flag("fresh"):
+		if not FileAccess.file_exists(SAVE_PATH):
+			quality = detect_quality()
 		load_save()
 	if has_flag("mode"):
 		mode = int(flag("mode", "0"))
@@ -118,8 +125,10 @@ func _ready() -> void:
 	if has_flag("quality"):
 		quality = int(flag("quality", "1"))
 	run_seed = int(flag("seed", str(randi() % 100000)))
+	Engine.max_fps = frame_rate
 	if has_flag("fps"):
-		Engine.max_fps = int(flag("fps", "60"))
+		frame_rate = int(flag("fps", "60"))
+		Engine.max_fps = frame_rate
 	if has_flag("posetest"):
 		return
 	if has_flag("bake-grass"):
@@ -191,6 +200,21 @@ func buy_upgrade(kind: String) -> bool:
 	save()
 	return true
 
+## First launch: pick a starting graphics tier from the GPU; the in-game governor refines it.
+func detect_quality() -> int:
+	if OS.get_name() != "Android" and OS.get_name() != "iOS":
+		return 2
+	var gpu := RenderingServer.get_video_adapter_name().to_lower()
+	var rx := RegEx.new()
+	# Current flagships / upper mid-range.
+	rx.compile("adreno.*(6[4-9]\\d|7\\d\\d|8\\d\\d)|mali-g7[1-9]|mali-g[67]\\d0|immortalis|xclipse|powervr.*(dxt|bxm)")
+	if rx.search(gpu):
+		return 2
+	rx.compile("adreno.*(5\\d\\d|6[0-3]\\d)|mali-g(5|6)\\d|mali-g7[0-9]")
+	if rx.search(gpu):
+		return 1
+	return 0 if gpu != "" else 1
+
 func save() -> void:
 	if has_flag("nosave"):
 		return
@@ -215,6 +239,11 @@ func save() -> void:
 	c.set_value("settings", "debug_overlay", debug_overlay)
 	c.set_value("settings", "sfx_volume", sfx_volume)
 	c.set_value("settings", "quality", quality)
+	c.set_value("settings", "auto_quality", auto_quality)
+	c.set_value("settings", "dynamic_resolution", dynamic_resolution)
+	c.set_value("settings", "frame_rate", frame_rate)
+	c.set_value("settings", "perf_overlay", perf_overlay)
+	c.set_value("settings", "vibration", vibration)
 	c.set_value("progress", "best_scores", best_scores)
 	c.set_value("progress", "best_distance", best_distance)
 	c.set_value("progress", "cash", cash)
@@ -256,6 +285,11 @@ func load_save() -> void:
 	debug_overlay = c.get_value("settings", "debug_overlay", debug_overlay)
 	sfx_volume = c.get_value("settings", "sfx_volume", sfx_volume)
 	quality = c.get_value("settings", "quality", quality)
+	auto_quality = c.get_value("settings", "auto_quality", auto_quality)
+	dynamic_resolution = c.get_value("settings", "dynamic_resolution", dynamic_resolution)
+	frame_rate = c.get_value("settings", "frame_rate", frame_rate)
+	perf_overlay = c.get_value("settings", "perf_overlay", perf_overlay)
+	vibration = c.get_value("settings", "vibration", vibration)
 	best_scores = c.get_value("progress", "best_scores", {})
 	best_distance = c.get_value("progress", "best_distance", 0.0)
 	cash = c.get_value("progress", "cash", 0)
