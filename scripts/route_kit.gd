@@ -300,6 +300,9 @@ static func build_chunk(road: Road, route: int, s0: float, s1: float, rng: Rando
 
 # ------------------------------------------------------------------ scattering
 
+## Scans with an open back: key -> extra yaw (radians) that turns the photographed face to +Z.
+static var FACING_SCANS := {"nama_cliff": 0.0}
+
 ## rows: [prop, side (0 = both), e_min, e_max, spacing, scale_min, scale_max]
 static func _scatter(root: Node3D, road: Road, s0: float, s1: float, rng: RandomNumberGenerator, rows: Array, quality: int, abs_y: float = INF, snowy: bool = false) -> void:
 	var dens: float = [0.5, 0.8, 1.0][quality]
@@ -316,7 +319,16 @@ static func _scatter(root: Node3D, road: Road, s0: float, s1: float, rng: Random
 				var p := road.point(s, d, road.terrain_offset(s, d) - 0.12 * sc)
 				if abs_y != INF:
 					p.y = abs_y
-				var b := Basis(Vector3.UP, rng.randf() * TAU) * Basis(Vector3.RIGHT, rng.randf_range(-0.12, 0.12)) * Basis.from_scale(Vector3(sc, sc * rng.randf_range(0.8, 1.2), sc))
+				var yaw := rng.randf() * TAU
+				if Game.has_flag("cliffyaw"):
+					FACING_SCANS["nama_cliff"] = float(Game.flag("cliffyaw", "0"))
+				if r[0] in FACING_SCANS:
+					# One-sided scans (only photographed from the front): turn the front towards the
+					# road, +-35 degrees, or their open backs read as floating shards.
+					var to_road := Vector3(-side, 0.0, 0.0)
+					to_road = road.basis_at(s) * to_road
+					yaw = atan2(to_road.x, to_road.z) + float(FACING_SCANS[r[0]]) + rng.randf_range(-0.6, 0.6)
+				var b := Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, rng.randf_range(-0.12, 0.12)) * Basis.from_scale(Vector3(sc, sc * rng.randf_range(0.8, 1.2), sc))
 				if not per.has(r[0]):
 					per[r[0]] = []
 				per[r[0]].append(Transform3D(b, p))
