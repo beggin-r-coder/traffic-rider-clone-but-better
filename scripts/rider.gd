@@ -656,6 +656,7 @@ func update_visuals(dt: float) -> void:
 		_coolant = clampf(_coolant + ((0.55 + 0.35 * rpm / REDLINE) - _coolant) * minf(dt * 0.08, 1.0), 0.0, 1.0)
 		dd.coolant = _coolant
 		bike.dash.set_values(kmh(), rpm, gear)
+	bike.mirror_far_view = view != Game.View.FIRST_PERSON
 	bike.update_mirrors()
 	if model:
 		_clutch_t = maxf(_clutch_t - dt, 0.0)

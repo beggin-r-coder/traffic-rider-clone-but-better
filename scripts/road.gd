@@ -181,6 +181,7 @@ const LAMP_SPACING := 40.0
 ## Render layer for road surface + terrain (kept out of the wet-road reflection camera, so the
 ## ground doesn't get mirrored into itself).
 const GROUND_LAYER := 1 << 4
+const NO_REFLECT_LAYER := 1 << 5     # low ground clutter (grass, undergrowth) left out of wet-road mirrors
 
 ## World position of the lamp head for street light number k, and its colour.
 func lamp_info(k: int) -> Array:

@@ -131,6 +131,11 @@ func _ready() -> void:
 	perf.name = "PerfGovernor"
 	add_child(perf)
 	perf.setup(Game.quality, self)
+	perf.on_struggle = func():
+		if rain:
+			rain.half_rate = true
+		if rider and rider.bike:
+			rider.bike.mirror_half_rate = true
 	if Game.has_flag("nohud"):
 		hud.visible = false
 	if Game.rain:

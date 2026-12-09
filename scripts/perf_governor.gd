@@ -26,6 +26,7 @@ var _scale_sum := 0.0
 var _scale_n := 0
 var _fps_low := 999.0
 var _label: Label
+var on_struggle: Callable       # called once when even the lowest resolution can't keep up
 var _overlay_t := 0.0
 
 func setup(quality: int, ui_parent: Node) -> void:
@@ -87,6 +88,9 @@ func _process(delta: float) -> void:
 		if _over_t > 0.6 and scale > min_scale:
 			_set_scale(scale - STEP_DOWN)
 			_over_t = 0.0
+		elif _over_t > 2.0 and on_struggle.is_valid():
+			on_struggle.call()
+			on_struggle = Callable()
 		elif _under_t > 3.0 and scale < max_scale:
 			_set_scale(scale + STEP_UP)
 			_under_t = 0.0

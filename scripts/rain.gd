@@ -17,6 +17,7 @@ var _rain_mat: ShaderMaterial
 var _visor_mat: ShaderMaterial
 var _frame := 0
 var _quality := 1
+var half_rate := false        # set by PerfGovernor when the phone is struggling
 
 func setup(r: Rider, rd: Road, ui_parent: Node) -> void:
 	rider = r
@@ -170,7 +171,9 @@ func _build_reflection() -> void:
 	refl_vp.positional_shadow_atlas_size = 0
 	add_child(refl_vp)
 	refl_cam = Camera3D.new()
-	refl_cam.cull_mask = 0xFFFFF & ~RAIN_LAYER & ~Road.GROUND_LAYER
+	refl_cam.cull_mask = 0xFFFFF & ~RAIN_LAYER & ~Road.GROUND_LAYER & ~Road.NO_REFLECT_LAYER
+	# The mirror image is blurred by the wet asphalt: lower-detail meshes are indistinguishable there.
+	refl_vp.mesh_lod_threshold = 6.0
 	refl_vp.add_child(refl_cam)
 	refl_cam.current = true
 
@@ -181,7 +184,7 @@ func reflection_texture() -> Texture2D:
 func _update_reflection() -> void:
 	if refl_cam == null:
 		return
-	if _quality == 1:
+	if _quality == 1 or half_rate:
 		_frame += 1
 		refl_vp.render_target_update_mode = SubViewport.UPDATE_ONCE if _frame % 2 == 0 else SubViewport.UPDATE_DISABLED
 	var cam := rider.camera
@@ -197,7 +200,7 @@ func _update_reflection() -> void:
 	refl_cam.global_transform = Transform3D(Basis(-bx, by, bz), o)
 	refl_cam.fov = cam.fov
 	refl_cam.near = cam.near
-	refl_cam.far = minf(cam.far, 700.0)
+	refl_cam.far = minf(cam.far, 400.0)
 	var vs := get_viewport().get_visible_rect().size
 	var scale := 0.5 if _quality >= 2 else 0.33
 	var want := Vector2i(maxi(int(vs.x * scale), 64), maxi(int(vs.y * scale), 36))

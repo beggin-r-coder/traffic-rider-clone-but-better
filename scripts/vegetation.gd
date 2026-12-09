@@ -212,6 +212,7 @@ static func _undergrowth(road: Road, s0: float, s1: float, rng: RandomNumberGene
 		mmi.multimesh = mm
 		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		mmi.visibility_range_end = UNDERGROWTH_RANGE * (0.6 if Game.quality == 0 else 1.0)
+		mmi.layers = Road.NO_REFLECT_LAYER
 		out.append(mmi)
 	return out
 
@@ -243,6 +244,7 @@ static func _grass(road: Road, s0: float, s1: float, rng: RandomNumberGenerator,
 	mmi.material_override = grass_material
 	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mmi.visibility_range_end = GRASS_RANGE * (0.6 if Game.quality == 0 else 1.0)
+	mmi.layers = Road.NO_REFLECT_LAYER
 	return mmi
 
 ## Dark forest band behind the trees on both sides, so no gaps show open land.

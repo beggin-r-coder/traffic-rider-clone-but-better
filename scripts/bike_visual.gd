@@ -580,6 +580,8 @@ var mirror_camera: Camera3D
 var _mirror_mats: Array[ShaderMaterial] = []
 var _mirror_glass: Array[MeshInstance3D] = []
 var _mirror_frame := 0
+var mirror_half_rate := false
+var mirror_far_view := false     # set by Rider in the chase view
 
 ## Rebuilds the mirror glass with planar UVs and a material that shows the rear camera image.
 ## `live` = render a real rear view (costs one extra low-res render per frame).
@@ -699,9 +701,17 @@ func update_mirrors() -> void:
 	var o := lt * (def["mirror_cam"] as Vector3)
 	mirror_camera.global_transform = Transform3D(Basis(), o).looking_at(o + lt.basis.z * 10.0 - lt.basis.y * 0.6, lt.basis.y)
 	# Medium graphics: refresh the mirrors every other frame to halve their cost.
-	if Game.quality == 1:
+	# Chase view: the mirrors are a few pixels tall, every 4th frame is indistinguishable.
+	var every := 1
+	if Game.quality == 1 or mirror_half_rate:
+		every = 2
+	if mirror_far_view:
+		every = 4
+	if every > 1:
 		_mirror_frame += 1
-		mirror_viewport.render_target_update_mode = SubViewport.UPDATE_ONCE if _mirror_frame % 2 == 0 else SubViewport.UPDATE_DISABLED
+		mirror_viewport.render_target_update_mode = SubViewport.UPDATE_ONCE if _mirror_frame % every == 0 else SubViewport.UPDATE_DISABLED
+	else:
+		mirror_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 
 # --- rain: wetter, glossier surfaces + droplet overlay pass on everything ---
 var wet_material: ShaderMaterial
