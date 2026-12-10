@@ -90,6 +90,8 @@ func _ready() -> void:
 		time_of_day = maxi(0, ["day", "sunset", "night", "cloudy"].find(t))
 	if has_flag("manual"):
 		manual_gears = true
+	if has_flag("steering"):
+		steering = Steering.TOUCH if flag("steering", "touch") == "touch" else Steering.TILT
 	if has_flag("nomotionblur"):
 		motion_blur = false
 	if has_flag("nodistblur"):

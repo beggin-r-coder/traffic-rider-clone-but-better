@@ -39,6 +39,7 @@ var visor: ColorRect
 var speed_blur: ColorRect
 var lean_lbl: Label
 var telem_lbl: Label
+var gauge: HudGauge
 var _telem_t := 0.0
 
 func setup(w) -> void:
@@ -141,6 +142,11 @@ func setup(w) -> void:
 	speed_lbl.size = Vector2(320, 44)
 	root.add_child(speed_lbl)
 
+	# --- chase-view instrument cluster (bottom centre) ---
+	gauge = HudGauge.new()
+	gauge.set_bike(w.rider.REDLINE)
+	root.add_child(gauge)
+
 	# --- pedals / steering buttons ---
 	pedal_gas = Pedal.new()
 	pedal_gas.kind = "gas"
@@ -236,6 +242,14 @@ func _layout_controls() -> void:
 		pedal_brake.size = Vector2(pw, ph * 0.8)
 		steer_l.visible = false
 		steer_r.visible = false
+	# Gauge in the free strip between the left controls and the pedals.
+	var left_edge := (324.0 if touch else 26.0 + pw) + 12.0
+	var right_edge := (pedal_brake.position.x if touch else pedal_gas.position.x) - 12.0
+	# Kept to the left of centre so the bike (centre of the chase view) stays fully visible.
+	var gw := clampf(minf(right_edge - left_edge, vs.x * 0.5 - left_edge - 40.0), 190.0, 262.0)
+	var gh := gw * 250.0 / 300.0
+	gauge.size = Vector2(gw, gh)
+	gauge.position = Vector2(left_edge, vs.y - gh - 6.0)
 	# Manual gearbox: shift buttons on the left, above the steering arrows / brake.
 	var manual := Game.manual_gears
 	gear_up.visible = manual
@@ -405,8 +419,8 @@ func refresh(dt: float) -> void:
 	if gear_lbl.visible:
 		gear_lbl.text = str(r.gear)
 		gear_lbl.add_theme_color_override("font_color", Color(1, 0.3, 0.25) if r.rpm > r.REDLINE * 0.97 else Color.WHITE)
-		gear_up.active = false
-		gear_dn.active = false
+		gear_up.active = _held("up")
+		gear_dn.active = _held("down")
 	score_lbl.text = _fmt(int(world.score))
 	dist_lbl.text = "%.2f km   %s" % [r.distance / 1000.0, Game.MODE_NAMES[Game.mode]]
 	var vs := root.get_viewport_rect().size
@@ -427,8 +441,21 @@ func refresh(dt: float) -> void:
 		var vmat := visor.material as ShaderMaterial
 		vmat.set_shader_parameter("aspect", vs.x / maxf(vs.y, 1.0))
 		vmat.set_shader_parameter("speed", clampf((r.kmh() - 150.0) / 150.0, 0.0, 1.0))
-	speed_lbl.visible = Game.view != Game.View.FIRST_PERSON
-	speed_lbl.text = "%d km/h   %s" % [int(round(r.kmh())), ("G%d" % r.gear)]
+	# Chase view: the gauge cluster replaces the text readout (first person uses the bike's dash).
+	var chase := Game.view != Game.View.FIRST_PERSON
+	speed_lbl.visible = false
+	gauge.visible = chase and not r.is_crashed
+	lean_lbl.visible = not chase
+	if gauge.visible:
+		gauge.rpm = r.rpm
+		gauge.speed_kmh = r.kmh()
+		gauge.gear = r.gear
+		gauge.lean_deg = rad_to_deg(r.lean)
+		gauge.knee_down = r.knee_scrape > 0.5
+		gauge.throttle = r.throttle
+		gauge.brake = r.brake
+		gauge.limiter = r.rpm > r.REDLINE * 1.0
+		gauge.update_values(dt)
 	if Game.mode == Game.Mode.TIME_TRIAL:
 		info_lbl.text = "%.1f" % world.time_left
 		info_lbl.add_theme_color_override("font_color", RED if world.time_left < 10.0 else Color.WHITE)
@@ -456,10 +483,11 @@ func refresh(dt: float) -> void:
 			telem_lbl.text = _telemetry_text(r)
 	pedal_gas.active = r.throttle > 0.1
 	pedal_brake.active = r.brake > 0.1 and world.is_riding()
+	pedal_gas.amount = r.throttle
+	pedal_brake.amount = r.brake if world.is_riding() else 0.0
+	pedal_brake.abs_on = r.slip_front > 0.3 and r.brake > 0.3 and world.is_riding()
 	steer_l.active = _held("left")
 	steer_r.active = _held("right")
-	for p in [pedal_gas, pedal_brake, steer_l, steer_r]:
-		p.queue_redraw()
 	if world.is_countdown():
 		var n := int(ceil(world.countdown))
 		if n > 0:
@@ -701,48 +729,142 @@ func show_game_over(score: int, distance: float, top: float, near: int, earned: 
 class Pedal extends Control:
 	var kind := "gas"
 	var active := false
+	var amount := 0.0          # actual input (throttle / brake 0..1) for the fill
+	var abs_on := false
+	var _press := 0.0          # animated 0..1
+	var _t := 0.0
+	static var _font: Font
+	static var _font_b: Font
+
+	const GAS_COL := Color(0.25, 0.95, 0.55)
+	const BRAKE_COL := Color(1.0, 0.24, 0.2)
+	const NEUTRAL_COL := Color(0.85, 0.9, 1.0)
 
 	func _ready() -> void:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		if _font == null:
+			_font = preload("res://assets/fonts/Inter-SemiBold.otf")
+			_font_b = preload("res://assets/fonts/Inter-ExtraBoldItalic.otf")
 
-	func _draw() -> void:
-		var rect := Rect2(Vector2.ZERO, size)
-		var sb := StyleBoxFlat.new()
-		var base := Color(0.05, 0.06, 0.08, 0.45)
-		if active:
-			base = Color(0.25, 0.27, 0.32, 0.6)
-		sb.bg_color = base
-		sb.set_corner_radius_all(22)
-		sb.border_color = Color(1, 1, 1, 0.35 if active else 0.18)
-		sb.set_border_width_all(3)
-		draw_style_box(sb, rect)
-		var c := size * 0.5
-		var col := Color(1, 1, 1, 0.85 if active else 0.6)
+	func _process(dt: float) -> void:
+		if not visible:
+			return
+		_t += dt
+		var want := 1.0 if active else 0.0
+		var np := move_toward(_press, want, dt * (14.0 if active else 7.0))
+		if absf(np - _press) > 0.001 or active or amount > 0.01 or abs_on:
+			_press = np
+			queue_redraw()
+
+	func _accent() -> Color:
 		match kind:
 			"gas":
-				# ribbed pedal + up arrow
-				for i in 5:
-					var y := size.y * 0.3 + i * size.y * 0.1
-					draw_line(Vector2(size.x * 0.3, y), Vector2(size.x * 0.7, y), col, 6.0)
+				return GAS_COL
+			"brake":
+				return BRAKE_COL
+		return NEUTRAL_COL
+
+	func _draw() -> void:
+		var acc := _accent()
+		# Press: the whole button sinks a little (scaled about its centre).
+		var sc := 1.0 - 0.05 * _press
+		var c := size * 0.5
+		draw_set_transform(c * (1.0 - sc) + Vector2(0, 3.0 * _press), 0.0, Vector2(sc, sc))
+		var rect := Rect2(Vector2.ZERO, size)
+		var rad := int(minf(size.x, size.y) * 0.2)
+		# Drop shadow.
+		var sh := StyleBoxFlat.new()
+		sh.bg_color = Color(0, 0, 0, 0.0)
+		sh.set_corner_radius_all(rad)
+		sh.shadow_color = Color(0, 0, 0, 0.35 * (1.0 - _press * 0.6))
+		sh.shadow_size = 10
+		sh.shadow_offset = Vector2(0, 5)
+		draw_style_box(sh, rect)
+		# Glass body.
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = Color(0.05, 0.06, 0.08, 0.5).lerp(Color(acc.r * 0.25, acc.g * 0.25, acc.b * 0.25, 0.62), _press)
+		sb.set_corner_radius_all(rad)
+		sb.border_color = Color(1, 1, 1, 0.16).lerp(Color(acc.r, acc.g, acc.b, 0.95), _press)
+		sb.set_border_width_all(2 if _press < 0.5 else 3)
+		if _press > 0.05:
+			sb.shadow_color = Color(acc.r, acc.g, acc.b, 0.35 * _press)
+			sb.shadow_size = int(14.0 * _press)
+		draw_style_box(sb, rect)
+		# Input fill rising from the bottom (gas / brake).
+		if kind in ["gas", "brake"] and amount > 0.01:
+			var inset := 5.0
+			var h := (size.y - inset * 2.0) * clampf(amount, 0.0, 1.0)
+			var fill := StyleBoxFlat.new()
+			fill.bg_color = Color(acc.r, acc.g, acc.b, 0.28)
+			fill.set_corner_radius_all(maxi(rad - 4, 2))
+			draw_style_box(fill, Rect2(inset, size.y - inset - h, size.x - inset * 2.0, h))
+			draw_line(Vector2(inset + 8, size.y - inset - h), Vector2(size.x - inset - 8, size.y - inset - h), Color(acc.r, acc.g, acc.b, 0.9), 2.0)
+		var col := Color(1, 1, 1, 0.62).lerp(Color.WHITE, _press)
+		match kind:
+			"gas":
+				_plate(Rect2(size.x * 0.28, size.y * 0.14, size.x * 0.44, size.y * 0.5), 4, col)
 				_label("GAS", col)
 			"brake":
-				draw_rect(Rect2(size.x * 0.28, size.y * 0.28, size.x * 0.44, size.y * 0.36), col, false, 5.0)
-				for i in 3:
-					var y2 := size.y * 0.36 + i * size.y * 0.1
-					draw_line(Vector2(size.x * 0.34, y2), Vector2(size.x * 0.66, y2), col, 4.0)
+				_plate(Rect2(size.x * 0.2, size.y * 0.2, size.x * 0.6, size.y * 0.36), 3, col)
 				_label("BRAKE", col)
+				if abs_on and fmod(_t * 9.0, 2.0) < 1.1:
+					var chip := Rect2(size.x * 0.5 - 24, 8, 48, 22)
+					var cb := StyleBoxFlat.new()
+					cb.bg_color = Color(1.0, 0.62, 0.1, 0.95)
+					cb.set_corner_radius_all(6)
+					draw_style_box(cb, chip)
+					_text("ABS", chip.get_center() + Vector2(0, 6), 15, Color(0.1, 0.06, 0.0), true)
 			"left":
-				draw_colored_polygon(PackedVector2Array([c + Vector2(-34, 0), c + Vector2(24, -36), c + Vector2(24, 36)]), col)
+				_chevron(c, -1.0, col)
 			"right":
-				draw_colored_polygon(PackedVector2Array([c + Vector2(34, 0), c + Vector2(-24, -36), c + Vector2(-24, 36)]), col)
+				_chevron(c, 1.0, col)
 			"up":
-				draw_colored_polygon(PackedVector2Array([c + Vector2(0, -30), c + Vector2(20, -2), c + Vector2(-20, -2)]), col)
-				_label("UP", col)
+				_shift_arrow(c + Vector2(0, -8), -1.0, col)
+				_label("SHIFT +", col, 15)
 			"down":
-				draw_colored_polygon(PackedVector2Array([c + Vector2(0, 0), c + Vector2(20, -28), c + Vector2(-20, -28)]), col)
-				_label("DOWN", col)
+				_shift_arrow(c + Vector2(0, -8), 1.0, col)
+				_label("SHIFT −", col, 15)
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
-	func _label(t: String, col: Color) -> void:
-		var f := ThemeDB.fallback_font
-		var w := f.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, 22).x
-		draw_string(f, Vector2((size.x - w) * 0.5, size.y - 22), t, HORIZONTAL_ALIGNMENT_LEFT, -1, 22, col)
+	## Pedal: a tapered aluminium plate with rubber grip ribs, on a hinge at the bottom.
+	func _plate(r: Rect2, ribs: int, col: Color) -> void:
+		var top_w := r.size.x
+		var bot_w := r.size.x * 0.72
+		var cx := r.position.x + r.size.x * 0.5
+		var y0 := r.position.y
+		var y1 := r.end.y
+		var poly := PackedVector2Array([
+			Vector2(cx - top_w * 0.5, y0 + 6), Vector2(cx - top_w * 0.5 + 6, y0), Vector2(cx + top_w * 0.5 - 6, y0),
+			Vector2(cx + top_w * 0.5, y0 + 6), Vector2(cx + bot_w * 0.5, y1), Vector2(cx - bot_w * 0.5, y1)])
+		draw_colored_polygon(poly, Color(col.r, col.g, col.b, col.a * 0.22))
+		var outline := poly.duplicate()
+		outline.append(poly[0])
+		draw_polyline(outline, Color(col.r, col.g, col.b, col.a * 0.85), 3.0, true)
+		# Grip ribs, narrowing with the plate.
+		for i in ribs:
+			var t := (i + 1.0) / (ribs + 1.0)
+			var y := lerpf(y0, y1, t)
+			var hw := lerpf(top_w, bot_w, t) * 0.5 - 9.0
+			draw_line(Vector2(cx - hw, y), Vector2(cx + hw, y), col, 4.0, true)
+		# Hinge rod.
+		draw_line(Vector2(cx - bot_w * 0.35, y1 + 7), Vector2(cx + bot_w * 0.35, y1 + 7), Color(col.r, col.g, col.b, col.a * 0.7), 5.0, true)
+		draw_circle(Vector2(cx, y1 + 7), 5.0, col)
+
+	func _chevron(c: Vector2, d: float, col: Color) -> void:
+		for k in 2:
+			var o := c + Vector2(d * (k * 22.0 - 10.0), 0)
+			var a := col if k == 1 else Color(col.r, col.g, col.b, col.a * 0.55)
+			var pts := PackedVector2Array([o + Vector2(-d * 16, -28), o + Vector2(d * 12, 0), o + Vector2(-d * 16, 28)])
+			draw_polyline(pts, a, 9.0, true)
+
+	func _shift_arrow(c: Vector2, d: float, col: Color) -> void:
+		var pts := PackedVector2Array([c + Vector2(-18, -8.0 * d), c + Vector2(0, 10.0 * d), c + Vector2(18, -8.0 * d)])
+		draw_polyline(pts, col, 7.0, true)
+
+	func _label(t: String, col: Color, fs: int = 19) -> void:
+		_text(t, Vector2(size.x * 0.5, size.y - 16), fs, col)
+
+	func _text(t: String, p: Vector2, fs: int, col: Color, bold: bool = false) -> void:
+		var f := _font_b if bold else _font
+		var w := f.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+		draw_string(f, Vector2(p.x - w * 0.5, p.y), t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, col)
