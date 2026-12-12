@@ -289,9 +289,8 @@ func _fill_chunk_stages(node: Node3D, k: int, staged: bool) -> void:
 	if not await _stage(node, staged): return
 
 	# --- guard rails ---
-	for side: float in [-1.0, 1.0]:
-		if two_way or true:
-			node.add_child(_rail_mesh(ss, side * RAIL_D, side))
+	# Both rails in one mesh (same material): one draw call per chunk instead of two.
+	node.add_child(_rail_mesh(ss, [-1.0, 1.0]))
 	# posts (multimesh)
 	var posts: Array[Transform3D] = []
 	var s_post: float = ceil(s0 / 4.0) * 4.0
@@ -451,11 +450,21 @@ func _terrain_mesh(ss: PackedFloat32Array, left: Array, right: Array) -> ArrayMe
 	st.generate_normals()
 	return st.commit()
 
-func _rail_mesh(ss: PackedFloat32Array, d: float, side: float) -> MeshInstance3D:
-	# W-beam approximated by a 3-segment profile facing the road.
-	var prof := [[0.0, 0.52], [0.06 * side, 0.6], [0.0, 0.68], [0.06 * side, 0.76], [0.0, 0.82]]
+func _rail_mesh(ss: PackedFloat32Array, sides: Array) -> MeshInstance3D:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for side: float in sides:
+		_rail_strip(st, ss, side * RAIL_D, side)
+	st.generate_normals()
+	var mi := MeshInstance3D.new()
+	mi.mesh = st.commit()
+	mi.material_override = _mat_rail
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return mi
+
+func _rail_strip(st: SurfaceTool, ss: PackedFloat32Array, d: float, side: float) -> void:
+	# W-beam approximated by a 3-segment profile facing the road.
+	var prof := [[0.0, 0.52], [0.06 * side, 0.6], [0.0, 0.68], [0.06 * side, 0.76], [0.0, 0.82]]
 	for i in ss.size() - 1:
 		for j in prof.size() - 1:
 			var p00 := point(ss[i], d + prof[j][0], prof[j][1])
@@ -464,12 +473,6 @@ func _rail_mesh(ss: PackedFloat32Array, d: float, side: float) -> MeshInstance3D
 			var p11 := point(ss[i + 1], d + prof[j + 1][0], prof[j + 1][1])
 			st.add_vertex(p00); st.add_vertex(p11); st.add_vertex(p01)
 			st.add_vertex(p00); st.add_vertex(p10); st.add_vertex(p11)
-	st.generate_normals()
-	var mi := MeshInstance3D.new()
-	mi.mesh = st.commit()
-	mi.material_override = _mat_rail
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	return mi
 
 # ---------------------------------------------------------------- materials & props
 

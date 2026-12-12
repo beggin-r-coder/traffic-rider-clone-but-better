@@ -554,6 +554,18 @@ func _perf_probe(delta: float) -> void:
 		keys.sort_custom(func(a, b): return groups[a] > groups[b])
 		for k in keys.slice(0, 14):
 			print("[perf] group %s surfaces=%d" % [k, groups[k]])
+		if Game.has_flag("bikedump"):
+			var all: Array[Node] = rider.find_children("*", "GeometryInstance3D", true, false)
+			for gi: GeometryInstance3D in all:
+				if not gi.is_visible_in_tree():
+					continue
+				var mats := []
+				if gi is MeshInstance3D and (gi as MeshInstance3D).mesh:
+					var mi := gi as MeshInstance3D
+					for si in mi.mesh.get_surface_count():
+						var m := mi.get_active_material(si)
+						mats.append(m.resource_name if m and m.resource_name != "" else (m.get_class() if m else "null"))
+				print("[bike] %s layers=%d shadow=%d mats=%s" % [rider.get_path_to(gi), gi.layers, gi.cast_shadow, mats])
 	var dc := Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)
 	_pp["n"] += 1
 	_pp["dc"] += dc
