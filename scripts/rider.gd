@@ -214,7 +214,7 @@ func simulate(dt: float) -> void:
 	scrape = maxf(scrape - dt * 3.0, 0.0)
 	if absf(d) > lim:
 		var into := signf(d)
-		if absf(psi) > 0.22 and v > 14.0 and signf(psi) == into:
+		if absf(psi) > 0.22 and v > 14.0 and signf(psi) == into and not Game.benchmarking:
 			crash("rail")
 			return
 		d = into * lim
@@ -435,7 +435,7 @@ func _tyres_and_forces(dt: float, thr: float, power_curve: float) -> void:
 	if assist > 0.5 and accel < tip:
 		accel = tip
 	# Simulation: a locked front tyre while leaned, or exceeding the lateral limit, crashes.
-	if assist < 0.1 and not is_crashed and v > 8.0:
+	if assist < 0.1 and not is_crashed and v > 8.0 and not Game.benchmarking:
 		if (front_locked and absf(lean) > 0.25) or use_front > 1.35 or use_rear > 1.45:
 			crash("lowside")
 

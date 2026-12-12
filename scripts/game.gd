@@ -61,6 +61,49 @@ const PRESETS := {
 	Preset.HIGH:   {"render_scale": 1.0, "shadow_quality": 2, "road_reflections": 2, "mirror_quality": 1, "bike_reflections": 1, "antialiasing": 2, "scenery_detail": 2, "effects_quality": 2, "bloom": true},
 	Preset.ULTRA:  {"render_scale": 1.0, "shadow_quality": 3, "road_reflections": 3, "mirror_quality": 2, "bike_reflections": 2, "antialiasing": 2, "scenery_detail": 2, "effects_quality": 2, "bloom": true},
 }
+## The benchmark's quality ladder, best first. Each step gives up the least visible thing first;
+## resolution is only lowered at the very bottom, when nothing else is left.
+const LADDER := [
+	[Preset.ULTRA, {}],
+	[Preset.HIGH, {}],
+	[Preset.HIGH, {"antialiasing": 1, "shadow_quality": 1}],
+	[Preset.MEDIUM, {"render_scale": 1.0}],
+	[Preset.MEDIUM, {"render_scale": 1.0, "antialiasing": 0, "bike_reflections": 0}],
+	[Preset.LOW, {"render_scale": 1.0}],
+	[Preset.LOW, {"render_scale": 0.85}],
+	[Preset.LOW, {"render_scale": 0.75}],
+	[Preset.LOW, {"render_scale": 0.6}],
+]
+var bench_level: int = -1          # ladder step in use (-1: never benchmarked / chosen by hand)
+var benchmarked: bool = false      # the first-launch benchmark has finished once
+var bench_state := {}              # persisted while a benchmark runs (survives the app being killed)
+var bench_msg := ""                # result shown by the main menu after a benchmark
+var benchmarking := false          # a benchmark trial is running right now
+
+func apply_level(i: int) -> void:
+	i = clampi(i, 0, LADDER.size() - 1)
+	var base: int = LADDER[i][0]
+	for k in PRESETS[base]:
+		set(k, PRESETS[base][k])
+	for k in LADDER[i][1]:
+		set(k, LADDER[i][1][k])
+	preset = Preset.CUSTOM
+	for p in PRESETS:
+		var same := true
+		for k in PRESETS[p]:
+			if not is_equal_approx(float(get(k)), float(PRESETS[p][k])):
+				same = false
+				break
+		if same:
+			preset = p
+			break
+	bench_level = i
+	_sync_quality()
+
+## Ladder step closest to the current preset (for phones that never ran the benchmark).
+func level_for_preset() -> int:
+	return [5, 3, 1, 0, 2][clampi(preset, 0, 4)]
+
 const GRAPHICS_KEYS := ["render_scale", "shadow_quality", "road_reflections", "mirror_quality", "bike_reflections", "antialiasing", "scenery_detail", "effects_quality", "bloom"]
 
 func apply_preset(p: int) -> void:
@@ -73,6 +116,7 @@ func apply_preset(p: int) -> void:
 ## Called when the player changes a single graphics item.
 func set_graphics(key: String, value) -> void:
 	set(key, value)
+	bench_level = -1
 	auto_quality = false
 	preset = Preset.CUSTOM
 	for p in PRESETS:
@@ -301,6 +345,9 @@ func save() -> void:
 	c.set_value("settings", "quality", quality)
 	c.set_value("settings", "preset", preset)
 	c.set_value("settings", "gfx_v", 2)
+	c.set_value("bench", "level", bench_level)
+	c.set_value("bench", "done", benchmarked)
+	c.set_value("bench", "state", bench_state)
 	for k in GRAPHICS_KEYS:
 		c.set_value("graphics", k, get(k))
 	c.set_value("settings", "auto_quality", auto_quality)
@@ -349,6 +396,9 @@ func load_save() -> void:
 	debug_overlay = c.get_value("settings", "debug_overlay", debug_overlay)
 	sfx_volume = c.get_value("settings", "sfx_volume", sfx_volume)
 	quality = c.get_value("settings", "quality", quality)
+	bench_level = c.get_value("bench", "level", bench_level)
+	benchmarked = c.get_value("bench", "done", benchmarked)
+	bench_state = c.get_value("bench", "state", {})
 	if c.has_section_key("settings", "preset"):
 		preset = c.get_value("settings", "preset", preset)
 		for k in GRAPHICS_KEYS:

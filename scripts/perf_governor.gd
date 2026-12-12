@@ -28,6 +28,15 @@ var _scale_n := 0
 var _fps_low := 999.0
 var _label: Label
 var on_struggle: Callable       # called once when even the lowest resolution can't keep up
+## Auto graphics: applied one at a time (every few seconds) while the frame rate stays under
+## FLOOR_FPS during a ride. Using them also steps the saved settings down for the next ride.
+var fallbacks: Array[Callable] = []
+var _fb_used := 0
+var _low_t := 0.0
+var _win_t := 0.0
+var _win_n := 0
+var _win_fps := 60.0
+const FLOOR_FPS := 40.0
 var _overlay_t := 0.0
 
 var _ft_sum := 0.0
@@ -63,6 +72,8 @@ func setup(_quality: int, ui_parent: Node) -> void:
 		layer.add_child(_label)
 
 func _process(delta: float) -> void:
+	if Game.benchmarking:
+		return            # the benchmark measures the settings exactly as chosen
 	var real_dt := delta / maxf(Engine.time_scale, 0.01)
 	if _settle > 0.0:
 		_settle -= real_dt
@@ -73,6 +84,10 @@ func _process(delta: float) -> void:
 	if Engine.time_scale > 0.9:
 		_ft_sum += real_dt
 		_ft_n += 1
+	if Game.has_flag("slowplay"):
+		# Dev: a phone that runs too slow; each fallback used makes frames 15% cheaper.
+		OS.delay_usec(int(float(Game.flag("slowplay", "30")) * 1000.0 * pow(0.85, _fb_used)))
+	_guard(real_dt)
 	var budget := 1.0 / target_fps
 	if not enabled:
 		_over_t = _over_t + real_dt if _ft_avg > budget * 1.1 else maxf(_over_t - real_dt, 0.0)
@@ -109,6 +124,28 @@ func _process(delta: float) -> void:
 				roundi(1.0 / maxf(_ft_avg, 0.001)), _ft_avg * 1000.0, roundi(get_viewport().scaling_3d_scale * 100.0), Game.PRESET_NAMES[Game.preset],
 				int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))]
 
+## Keeps 40+ fps during play: measures fps over 1 s windows; after 3 s below the floor, applies the
+## next fallback, then waits for it to take effect before judging again.
+func _guard(real_dt: float) -> void:
+	if not Game.auto_quality or Engine.time_scale < 0.9 or get_tree().paused:
+		return
+	_win_t += real_dt
+	_win_n += 1
+	if _win_t < 1.0:
+		return
+	_win_fps = _win_n / _win_t
+	_win_t = 0.0
+	_win_n = 0
+	if _win_fps < minf(FLOOR_FPS, target_fps * 0.9):
+		_low_t += 1.0
+	else:
+		_low_t = maxf(_low_t - 1.0, 0.0)
+	if _low_t >= 3.0 and _fb_used < fallbacks.size():
+		print("[perf] fallback %d at %.1f fps" % [_fb_used, _win_fps])
+		fallbacks[_fb_used].call()
+		_fb_used += 1
+		_low_t = 0.0
+
 func _set_scale(s: float) -> void:
 	scale = clampf(s, min_scale, max_scale)
 	get_viewport().scaling_3d_scale = scale
@@ -124,14 +161,15 @@ func headroom() -> float:
 func average_fps() -> float:
 	return _ft_n / maxf(_ft_sum, 0.001) if _ft_n > 0 else float(target_fps)
 
-## Called at the end of a run: step the preset down if this phone couldn't hold 45 fps.
-## (Never steps up on its own: frame-rate caps hide headroom, and the player can raise it.)
+## Called at the end of a run: if live fallbacks were needed (beyond the half-rate refresh) or the
+## run averaged under 40 fps, save one ladder step lower so the next ride starts where it can hold.
 func end_of_run(run_seconds: float) -> void:
-	if not Game.auto_quality or run_seconds < 20.0 or Game.preset == Game.Preset.CUSTOM or Game.preset <= 0:
+	if not Game.auto_quality or run_seconds < 15.0:
 		return
-	var floor_fps := minf(45.0, target_fps * 0.9)
 	var fps := average_fps()
-	if fps < floor_fps:
-		Game.apply_preset(Game.preset - 1)
-		print("[perf] auto graphics: down to %s (avg %.1f fps)" % [Game.PRESET_NAMES[Game.preset], fps])
-		Game.save()
+	if _fb_used >= 2 or fps < minf(FLOOR_FPS, target_fps * 0.9):
+		var lvl := Game.bench_level if Game.bench_level >= 0 else Game.level_for_preset()
+		if lvl < Game.LADDER.size() - 1:
+			Game.apply_level(lvl + 1)
+			print("[perf] auto graphics: step %d -> %d (avg %.1f fps, fallbacks %d)" % [lvl, lvl + 1, fps, _fb_used])
+			Game.save()

@@ -137,6 +137,24 @@ func _ready() -> void:
 			rain.half_rate = true
 		if rider and rider.bike:
 			rider.bike.mirror_half_rate = true
+	# Live fallbacks when frames stay under 40 fps (e.g. the phone heats up), least visible first.
+	perf.fallbacks = [
+		func():
+			if rain:
+				rain.half_rate = true
+			if rider and rider.bike:
+				rider.bike.mirror_half_rate = true,
+		func():
+			if rider and rider.probe:
+				rider.probe.update_mode = ReflectionProbe.UPDATE_ONCE,
+		func():
+			get_viewport().msaa_3d = Viewport.MSAA_DISABLED,
+		func():
+			if sun:
+				sun.shadow_enabled = false,
+		func(): get_viewport().scaling_3d_scale = minf(get_viewport().scaling_3d_scale, 0.85),
+		func(): get_viewport().scaling_3d_scale = minf(get_viewport().scaling_3d_scale, 0.72),
+	]
 	if Game.has_flag("nohud"):
 		hud.visible = false
 	if Game.rain:
@@ -144,7 +162,7 @@ func _ready() -> void:
 	if Game.mode == Game.Mode.TIME_TRIAL:
 		time_left = 60.0
 	# --- dev flags ---
-	autopilot = Game.has_flag("autotest") or Game.has_flag("auto")
+	autopilot = Game.has_flag("autotest") or Game.has_flag("auto") or Game.benchmarking
 	_until = float(Game.flag("until", "0"))
 	if Game.has_flag("shot"):
 		autopilot = autopilot or not Game.has_flag("noauto")
@@ -607,6 +625,8 @@ func _step(dt: float) -> void:
 		t0 = _prof("  traffic", t0)
 	if state == State.RIDING:
 		var hit := traffic.check_player(rider.s, rider.d, rider.v, Rider.BIKE_HALF_LEN, Rider.BIKE_HALF_W)
+		if hit and Game.benchmarking:
+			hit = null      # benchmark rides through traffic: it must never end in a crash
 		if hit:
 			if autopilot:
 				print("[autotest] hit car ds=%.2f dd=%.2f car_d=%.2f target_d=%.2f car_v=%.1f kind=%s player_d=%.2f psi=%.3f auto_lane=%.2f" % [hit.s - rider.s, hit.d - rider.d, hit.d, hit.target_d, hit.speed, hit.kind, rider.d, rider.psi, _auto_lane])

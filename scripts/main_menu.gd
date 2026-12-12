@@ -21,8 +21,18 @@ var _bike_btn: Button
 var _turntable: Node3D
 
 func _ready() -> void:
+	if Benchmark.resume_if_needed():
+		return          # a benchmark was interrupted (app closed): carry on with it
 	_build_scene()
 	_build_ui()
+	if Game.bench_msg != "":
+		_bench_popup(Game.bench_msg, false)
+		Game.bench_msg = ""
+	elif Game.has_flag("bench"):
+		Benchmark.start()
+	elif not Game.benchmarked and (OS.get_name() in ["Android", "iOS"] or Game.has_flag("benchfirst")) \
+			and not (Game.has_flag("shot") or Game.has_flag("autotest") or Game.has_flag("shots")):
+		_bench_popup("Welcome! Before your first ride, Throttle Rush takes a 2 minute test ride\nto pick the best graphics this phone can run at 40+ fps.", true)
 	if Game.has_flag("shot") and Game.has_flag("menu"):
 		if Game.has_flag("settings"):
 			_show_settings(true)
@@ -532,6 +542,7 @@ func _build_settings(parent: Control) -> void:
 			["cycle", "Debug telemetry", ["Off", "On"], func(): return 1 if Game.debug_overlay else 0, func(i): Game.debug_overlay = i == 1],
 		],
 		"GRAPHICS": [
+			["button", "Find the best settings for this phone (2 min test ride)", "RUN BENCHMARK", func(): _show_settings(false); Benchmark.start()],
 			["cycle", "Graphics preset", Game.PRESET_NAMES, func(): return Game.preset,
 				func(i): Game.apply_preset(i if i != Game.Preset.CUSTOM else (0 if Game.preset == Game.Preset.ULTRA else Game.Preset.ULTRA))],
 			["cycle", "Auto graphics (keeps 45+ fps)", ["Off", "On"], func(): return 1 if Game.auto_quality else 0, func(i): Game.auto_quality = i == 1],
@@ -576,6 +587,13 @@ func _build_settings(parent: Control) -> void:
 		for row in pages[title]:
 			if row[0] == "cycle":
 				list.add_child(_cycle_row(row[1], row[2], row[3], row[4]))
+			elif row[0] == "button":
+				var br := _row_shell(row[1])
+				var b := _flat_button(row[2], RED, 19)
+				b.custom_minimum_size = Vector2(330, 50)
+				b.pressed.connect(row[3])
+				br.add_child(b)
+				list.add_child(br)
 			else:
 				list.add_child(_slider_row(row[1], row[2], row[3], row[4], row[5]))
 		_tab_pages.append(sc)
@@ -897,6 +915,62 @@ func _show_garage(on: bool) -> void:
 
 func _show_settings(on: bool) -> void:
 	_set_page("settings" if on else "home")
+
+## Benchmark intro (auto-starts) or result message.
+func _bench_popup(msg: String, intro: bool) -> void:
+	var layer := CanvasLayer.new()
+	layer.layer = 60
+	add_child(layer)
+	var shade := ColorRect.new()
+	shade.color = Color(0, 0, 0, 0.7)
+	shade.set_anchors_preset(Control.PRESET_FULL_RECT)
+	layer.add_child(shade)
+	var center := CenterContainer.new()
+	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	layer.add_child(center)
+	var panel := PanelContainer.new()
+	panel.add_theme_stylebox_override("panel", _box(Color(0.045, 0.05, 0.065, 0.96), 18, Color(1, 1, 1, 0.1), 1, 36, 28))
+	center.add_child(panel)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 18)
+	panel.add_child(v)
+	v.add_child(_text("GRAPHICS SET UP" if not intro else "OPTIMISING FOR YOUR PHONE", F_BTN, 30, Color.WHITE))
+	var body := _text(msg, F_UI, 21, Color(0.9, 0.92, 0.97))
+	body.add_theme_constant_override("outline_size", 0)
+	v.add_child(body)
+	var btn := _flat_button("OK" if not intro else "START NOW", RED, 22)
+	btn.custom_minimum_size = Vector2(220, 56)
+	btn.size_flags_horizontal = Control.SIZE_SHRINK_END
+	v.add_child(btn)
+	if intro:
+		var started := [false]
+		var go := func():
+			if started[0]:
+				return
+			started[0] = true
+			layer.queue_free()
+			Benchmark.start()
+		btn.pressed.connect(go)
+		# Starts by itself after a few seconds.
+		var left := [5]
+		btn.text = "START NOW (%d)" % left[0]
+		var tm := Timer.new()
+		tm.wait_time = 1.0
+		layer.add_child(tm)
+		tm.timeout.connect(func():
+			left[0] -= 1
+			if left[0] <= 0:
+				go.call()
+			elif is_instance_valid(btn):
+				btn.text = "START NOW (%d)" % left[0])
+		tm.start()
+		if Game.has_flag("introshot"):
+			tm.stop()
+			await get_tree().create_timer(1.5).timeout
+			await Game.save_shot(String(Game.flag("introshot")))
+			get_tree().quit()
+	else:
+		btn.pressed.connect(func(): layer.queue_free())
 
 func _select_mode(i: int) -> void:
 	Game.mode = i
