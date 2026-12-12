@@ -640,9 +640,20 @@ func _update_life(dt: float) -> void:
 		hip += Vector3(0.008 * _act_side * sin(u * PI), 0.018 * sin(u * PI), -0.018 * smoothstep(0.2, 0.6, u) * (1.0 - smoothstep(0.7, 1.0, u)))
 	_life_hip = hip
 
+static var cpu_prof: Dictionary = {}     # dev (--cpuprof): section -> [total_us, max_us]
+static func _pt(name: String, t0: int) -> int:
+	var now := Time.get_ticks_usec()
+	var e: Array = cpu_prof.get(name, [0, 0])
+	e[0] += now - t0
+	e[1] = maxi(e[1], now - t0)
+	cpu_prof[name] = e
+	return now
+
 func update_pose(dt: float) -> void:
 	if frozen or skel == null:
 		return
+	var _p := Game.has_flag("cpuprof")
+	var _t0 := Time.get_ticks_usec()
 	_frame_dt = clampf(dt, 1.0 / 240.0, 0.1)
 	var k := 1.0 - exp(-14.0 * dt)
 	_thr_s = lerpf(_thr_s, throttle, k)
@@ -723,7 +734,11 @@ func update_pose(dt: float) -> void:
 	var sg := _spring(_surge, _surge_v, clampf(accel, -12.0, 9.0), 4.5, 0.82, dt)
 	_surge = sg.x
 	_surge_v = sg.y
+	if _p:
+		_t0 = _pt("springs/life", _t0)
 	_fk_all()
+	if _p:
+		_t0 = _pt("fk_all", _t0)
 	var up := Vector3.UP
 	var fwd := Vector3(0, 0, 1)          # skeleton space forward
 	var hips := _bi(prof["hips"])
@@ -766,7 +781,11 @@ func update_pose(dt: float) -> void:
 	# Chest turns slightly to face the corner: inside shoulder back and down, outside shoulder forward
 	# over the tank.
 	_rot(spine[2], up, deg_to_rad(-_upper * 6.0), _g[spine[2]].origin)
+	if _p:
+		_t0 = _pt("pelvis+spine", _t0)
 	_keep_torso_clear(spine)
+	if _p:
+		_t0 = _pt("torso clearance", _t0)
 
 	# --- head up, eyes level, looking a touch into the turn ---
 	var torso_pitch := 42.0 + 5.0 * _crouch + 8.0 * _tuck + 18.0 + 6.0 * _crouch + 9.0 * _tuck + rad_to_deg(_pitch_extra)
@@ -787,17 +806,25 @@ func update_pose(dt: float) -> void:
 	_rot(head, Vector3.RIGHT, deg_to_rad(_life_head.x), _g[head].origin)
 	_rot(head, fwd, deg_to_rad(-_life_head.z), _g[head].origin)
 
+	if _p:
+		_t0 = _pt("head", _t0)
 	# --- arms + hands ---
 	for side: float in [1.0, -1.0]:
 		_pose_arm(side)
 		if first_person:
 			_fp_forearm(side)
+	if _p:
+		_t0 = _pt("arms+hands", _t0)
 
 	# --- legs on the pegs ---
 	for side: float in [1.0, -1.0]:
 		_pose_leg(side)
+	if _p:
+		_t0 = _pt("legs", _t0)
 
 	_apply(dt)
+	if _p:
+		_t0 = _pt("apply to skeleton", _t0)
 
 ## First person: only the forearms and gloves are drawn, and their sleeves run on past the elbow
 ## along the forearm. Aim each forearm from the (fixed) wrist back towards a point just outside the
@@ -1306,9 +1333,77 @@ func _load_surface() -> void:
 	_top = r.get_meta("top")
 	_side_prof = r.get_meta("side")
 	_grid = r.get_meta("grid")
+	_dil.clear()
+	# Build the window sizes the pose solver uses now, at load, instead of on the first frame.
+	for rad: float in [0.05, 0.055, 0.06, 0.1]:
+		var rc := int(ceil(rad / float(_grid[3])))
+		if not _dil.has(rc):
+			_dilate(rc)
+	if Game.has_flag("clearcheck"):
+		var rng := RandomNumberGenerator.new()
+		var bad := 0
+		for i in 20000:
+			var x := rng.randf_range(-0.7, 0.7)
+			var z := rng.randf_range(-1.3, 1.3)
+			var rad: float = [0.06, 0.1, 0.03][i % 3]
+			if not is_equal_approx(_top_at(x, z, rad), _top_at_scan(x, z, rad)):
+				bad += 1
+		print("[clearcheck] mismatches=%d / 20000" % bad)
 
 ## Highest bodywork point within `rad` of (x, z), bike space (-1 if none).
+## Uses a pre-dilated copy of the height map per window size (square max filter over an extended
+## grid), so a query is one lookup instead of scanning (2r+1)^2 cells. Identical results.
+var _dil := {}          # r (cells) -> PackedFloat32Array of (nx+2r) * (nz+2r)
+
 func _top_at(x: float, z: float, rad: float = 0.06) -> float:
+	if _grid.is_empty():
+		return -1.0
+	var x0: float = _grid[0]
+	var z0: float = _grid[1]
+	var st: float = _grid[3]
+	var nx: int = _grid[4]
+	var nz: int = _grid[5]
+	var r := int(ceil(rad / st))
+	var cx := int(floor((x - x0) / st)) + r
+	var cz := int(floor((z - z0) / st)) + r
+	var ex := nx + 2 * r
+	if cx < 0 or cz < 0 or cx >= ex or cz >= nz + 2 * r:
+		return -1.0
+	var d: PackedFloat32Array = _dil.get(r, PackedFloat32Array())
+	if d.is_empty():
+		d = _dilate(r)
+	return d[cz * ex + cx]
+
+func _dilate(r: int) -> PackedFloat32Array:
+	var nx: int = _grid[4]
+	var nz: int = _grid[5]
+	var ex := nx + 2 * r
+	var ez := nz + 2 * r
+	# Pass 1: max along x for every source row, into extended-x rows.
+	var rows := PackedFloat32Array()
+	rows.resize(ex * nz)
+	for iz in nz:
+		for jx in ex:
+			var c := jx - r
+			var m := -1.0
+			for ix in range(maxi(c - r, 0), mini(c + r, nx - 1) + 1):
+				m = maxf(m, _top[iz * nx + ix])
+			rows[iz * ex + jx] = m
+	# Pass 2: max along z.
+	var out := PackedFloat32Array()
+	out.resize(ex * ez)
+	for jz in ez:
+		var c := jz - r
+		for jx in ex:
+			var m := -1.0
+			for iz in range(maxi(c - r, 0), mini(c + r, nz - 1) + 1):
+				m = maxf(m, rows[iz * ex + jx])
+			out[jz * ex + jx] = m
+	_dil[r] = out
+	return out
+
+## Reference version (scan), kept for the equivalence check (--clearcheck).
+func _top_at_scan(x: float, z: float, rad: float = 0.06) -> float:
 	if _grid.is_empty():
 		return -1.0
 	var x0: float = _grid[0]

@@ -62,6 +62,7 @@ var _max_lean := 0.0
 var _max_k := 0.0
 
 func _ready() -> void:
+	_cpuprof = Game.has_flag("cpuprof")
 	var night := Game.time_of_day == Game.TimeOfDay.NIGHT
 	var two_way := Game.mode == Game.Mode.TWO_WAY
 	_apply_quality()
@@ -447,20 +448,82 @@ func _process(delta: float) -> void:
 	# Fixed sub-steps for stable bike dynamics.
 	var steps := maxi(1, ceili(dt / (1.0 / 60.0)))
 	var h := dt / steps
+	var pr := _cpuprof
+	var t0 := Time.get_ticks_usec() if pr else 0
 	for i in steps:
 		_step(h)
+	if pr:
+		t0 = Time.get_ticks_usec()
 	rider.update_visuals(dt)
+	if pr:
+		t0 = _prof("rider visuals+IK", t0)
 	if street_lights:
 		street_lights.update(rider.s)
 	if rain:
 		rain.update(dt)
 		rider.bike.set_wet_speed(clampf(rider.v / 50.0, 0.0, 1.0))
+	if pr:
+		t0 = _prof("lights+rain", t0)
 	_update_effects(dt)
+	if pr:
+		t0 = _prof("effects", t0)
 	hud.refresh(dt)
+	if pr:
+		t0 = _prof("hud", t0)
 	audio.update(rider, dt)
+	if pr:
+		t0 = _prof("audio", t0)
+		_prof_frame()
 	_harness(dt)
 	if Game.has_flag("perfprobe"):
 		_perf_probe(delta)
+
+# Dev: CPU time per subsystem (--cpuprof). Reports average, worst frame and frames over 4 ms.
+var _cpuprof := false
+var _pf := {}
+var _pf_frames := 0
+var _pf_total := 0
+var _pf_worst := 0
+var _pf_over := 0
+var _pf_frame_us := 0
+var _pf_t := 0.0
+func _prof(name: String, t0: int) -> int:
+	var now := Time.get_ticks_usec()
+	var us := now - t0
+	var e: Array = _pf.get(name, [0, 0])
+	e[0] += us
+	e[1] = maxi(e[1], us)
+	_pf[name] = e
+	_pf_frame_us += us
+	return now
+
+func _prof_frame() -> void:
+	_pf_frames += 1
+	_pf_total += _pf_frame_us
+	_pf_worst = maxi(_pf_worst, _pf_frame_us)
+	if _pf_frame_us > 4000:
+		_pf_over += 1
+	_pf_frame_us = 0
+	_pf_t += 1.0 / 60.0
+	if _pf_t >= float(Game.flag("cpuwin", "10")):
+		_pf_t = 0.0
+		var n := float(maxi(_pf_frames, 1))
+		print("[cpu] frames=%d avg=%.2fms worst=%.2fms over4ms=%d" % [_pf_frames, _pf_total / n / 1000.0, _pf_worst / 1000.0, _pf_over])
+		var keys := _pf.keys()
+		keys.sort_custom(func(a, b): return _pf[a][0] > _pf[b][0])
+		for k in keys:
+			print("[cpu]   %-28s avg=%.3fms max=%.2fms" % [k, _pf[k][0] / n / 1000.0, _pf[k][1] / 1000.0])
+		var rp: Dictionary = RiderModel.cpu_prof
+		var rk := rp.keys()
+		rk.sort_custom(func(a, b): return rp[a][0] > rp[b][0])
+		for k in rk:
+			print("[cpu]       rider %-20s avg=%.3fms max=%.2fms" % [k, rp[k][0] / n / 1000.0, rp[k][1] / 1000.0])
+		rp.clear()
+		_pf.clear()
+		_pf_frames = 0
+		_pf_total = 0
+		_pf_worst = 0
+		_pf_over = 0
 
 # Dev: logs averaged render/CPU costs (draw calls, objects, triangles are device independent).
 var _pp := {"n": 0, "dc": 0.0, "obj": 0.0, "tri": 0.0, "cpu": 0.0, "max_dc": 0.0, "t": 0.0}
@@ -524,9 +587,16 @@ func _step(dt: float) -> void:
 				rider.crash("test")
 		State.CRASHED, State.OVER:
 			rider.throttle = 0.0
+	var t0 := Time.get_ticks_usec() if _cpuprof else 0
 	rider.simulate(dt)
+	if _cpuprof:
+		t0 = _prof("  physics", t0)
 	road.update_stream(rider.s)
+	if _cpuprof:
+		t0 = _prof("  road stream (chunks)", t0)
 	traffic.update(dt, rider.s, rider.d, rider.v)
+	if _cpuprof:
+		t0 = _prof("  traffic", t0)
 	if state == State.RIDING:
 		var hit := traffic.check_player(rider.s, rider.d, rider.v, Rider.BIKE_HALF_LEN, Rider.BIKE_HALF_W)
 		if hit:
