@@ -43,6 +43,7 @@ class Car:
 	var pack := false
 	var wheels: Array[Node3D] = []
 	var wheel_r := 0.3
+	var pack_idx := -1
 	var wheel_angle := 0.0
 	var tail_lamps: Array[MeshInstance3D] = []
 	var blinkers := {}             # -1 / +1 -> [MeshInstance3D]
@@ -109,8 +110,8 @@ func update(dt: float, player_s: float, player_d: float, player_v: float) -> voi
 	for i in range(cars.size() - 1, -1, -1):
 		var c := cars[i]
 		if c.s < player_s - 70.0 or c.s > player_s + 760.0:
-			c.node.queue_free()
 			cars.remove_at(i)
+			_recycle(c)
 	_spawn_cd -= dt
 	if spawn_enabled and _spawn_cd <= 0.0:
 		_spawn_cd = 0.15
@@ -187,9 +188,32 @@ func _spawn(kind: String, s: float, d: float, dir: int, player_s: float = 0.0) -
 
 # --- supplied photo-textured cars ---
 static var _lamp_quad: QuadMesh
-static var _mat_tail_dim: StandardMaterial3D
-static var _mat_tail_on: StandardMaterial3D
-static var _mat_amber: StandardMaterial3D
+static var _blink_quad: QuadMesh
+var _mat_tail_dim: StandardMaterial3D
+var _mat_tail_on: StandardMaterial3D
+var _mat_amber: StandardMaterial3D
+
+## Despawned photo cars are kept (out of the tree) and reused, so a spawn never has to instance a
+## car scene and build its lamps mid-ride. Pool per model; a handful of each at most.
+var _pool := {}   # pack idx -> Array[Car]
+
+func _recycle(c: Car) -> void:
+	if not c.pack:
+		c.node.queue_free()
+		return
+	remove_child(c.node)
+	var list: Array = _pool.get(c.pack_idx, [])
+	if list.size() >= 3:
+		c.node.queue_free()
+		return
+	list.append(c)
+	_pool[c.pack_idx] = list
+
+func _exit_tree() -> void:
+	for list in _pool.values():
+		for c: Car in list:
+			c.node.free()
+	_pool.clear()
 
 func _lamp_mat(col: Color, energy: float) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
@@ -204,12 +228,19 @@ func _spawn_pack(idx: int, s: float, d: float, dir: int) -> Car:
 	if _lamp_quad == null:
 		_lamp_quad = QuadMesh.new()
 		_lamp_quad.size = Vector2(0.26, 0.09)
+		_blink_quad = QuadMesh.new()
+		_blink_quad.size = Vector2(0.1, 0.07)
 	# Tail lamps: dim red normally (brighter with lights on), bright when braking.
-	_mat_tail_dim = _lamp_mat(Color(0.55, 0.03, 0.02), 1.6 if lights_on else 0.4)
-	_mat_tail_on = _lamp_mat(Color(1.0, 0.06, 0.03), 5.0)
-	_mat_amber = _lamp_mat(Color(1.0, 0.55, 0.05), 4.0)
+	if _mat_tail_dim == null:
+		_mat_tail_dim = _lamp_mat(Color(0.55, 0.03, 0.02), 1.6 if lights_on else 0.4)
+		_mat_tail_on = _lamp_mat(Color(1.0, 0.06, 0.03), 5.0)
+		_mat_amber = _lamp_mat(Color(1.0, 0.55, 0.05), 4.0)
 	var t: Dictionary = CarPack.template(idx)
+	var pooled: Array = _pool.get(idx, [])
+	if not pooled.is_empty():
+		return _reuse(pooled.pop_back(), s, d, dir)
 	var c := Car.new()
+	c.pack_idx = idx
 	c.kind = "car"
 	c.pack = true
 	c.s = s
@@ -246,9 +277,7 @@ func _spawn_pack(idx: int, s: float, d: float, dir: int) -> Car:
 		var list: Array = []
 		for z_end in [[rz + 0.012, 0.0], [fz - 0.012, PI]]:
 			var b := MeshInstance3D.new()
-			var q := QuadMesh.new()
-			q.size = Vector2(0.1, 0.07)
-			b.mesh = q
+			b.mesh = _blink_quad
 			b.material_override = _mat_amber
 			b.position = Vector3(side * (c.width * 0.5 - 0.06), h * (0.62 if z_end[1] == 0.0 else 0.5), z_end[0])
 			b.rotation.y = z_end[1]
@@ -259,6 +288,32 @@ func _spawn_pack(idx: int, s: float, d: float, dir: int) -> Car:
 		c.blinkers[int(side)] = list
 	if lights_on:
 		_add_light_flares(c, "car")
+	add_child(c.node)
+	cars.append(c)
+	_place(c)
+	return c
+
+## Put a pooled photo car back on the road as a fresh car (new lane, speed, lights reset).
+func _reuse(old: Car, s: float, d: float, dir: int) -> Car:
+	var c := Car.new()
+	for f in ["node", "mesh", "kind", "pack", "pack_idx", "length", "width", "wheel_r", "wheels",
+			"tail_lamps", "blinkers", "tail_flares", "tail_surface", "glow"]:
+		c.set(f, old.get(f))
+	c.s = s
+	c.d = d
+	c.target_d = d
+	c.dir = dir
+	var lane_factor := 1.0 - absf(d) / (Road.LANE_W * 2.0) * 0.25
+	c.cruise = rng.randf_range(19.0, 28.0) * lane_factor
+	c.speed = c.cruise
+	c.lc_timer = rng.randf_range(3.0, 12.0)
+	for l in c.tail_lamps:
+		l.material_override = _mat_tail_dim
+	for f in c.tail_flares:
+		f.material_override = _flare_tail
+	for side in c.blinkers:
+		for b in c.blinkers[side]:
+			b.visible = false
 	add_child(c.node)
 	cars.append(c)
 	_place(c)

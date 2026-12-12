@@ -202,27 +202,58 @@ func update_stream(player_s: float) -> void:
 		if k < first or k > last:
 			_chunks[k].queue_free()
 			_chunks.erase(k)
-	# Build at most two chunks per frame to avoid hitches.
+	# Initial fill: whole chunks synchronously. While riding: at most one chunk in flight, built one
+	# stage per frame (road, terrain, rails, lamps, scatter...) so no frame pays for a whole chunk.
+	# Chunks appear 600 m ahead, so a few frames of construction are never visible.
+	var initial := _chunks.size() <= 4
 	var built := 0
 	for k in range(first, last + 1):
-		if not _chunks.has(k):
-			_chunks[k] = _build_chunk(k)
-			built += 1
-			if built >= 2 and _chunks.size() > 4:
+		if _chunks.has(k):
+			continue
+		if not initial:
+			if _staging:
 				break
+			var node := _new_chunk_node(k)
+			_chunks[k] = node
+			_fill_chunk(node, k, true)
+			break
+		var n := _new_chunk_node(k)
+		_chunks[k] = n
+		_fill_chunk(n, k, false)
+		built += 1
+		if built >= 2 and _chunks.size() > 4:
+			break
 
 func chunk_count() -> int:
 	return _chunks.size()
 
 # ---------------------------------------------------------------- chunk building
 
-func _build_chunk(k: int) -> Node3D:
-	var s0 := k * CHUNK_LEN
-	var s1 := s0 + CHUNK_LEN
-	_ensure(s1 + DS)
+var _staging := false
+
+func _new_chunk_node(k: int) -> Node3D:
 	var node := Node3D.new()
 	node.name = "Chunk%d" % k
 	add_child(node)
+	return node
+
+## Yields one frame between stages when `staged`; returns false if the chunk was freed meanwhile.
+func _stage(node: Node3D, staged: bool) -> bool:
+	if not staged:
+		return true
+	await get_tree().process_frame
+	return is_instance_valid(node) and not node.is_queued_for_deletion()
+
+func _fill_chunk(node: Node3D, k: int, staged: bool) -> void:
+	_staging = staged or _staging
+	await _fill_chunk_stages(node, k, staged)
+	if staged:
+		_staging = false
+
+func _fill_chunk_stages(node: Node3D, k: int, staged: bool) -> void:
+	var s0 := k * CHUNK_LEN
+	var s1 := s0 + CHUNK_LEN
+	_ensure(s1 + DS)
 	var crng := RandomNumberGenerator.new()
 	crng.seed = hash(k * 7919 + rng.seed)
 
@@ -236,6 +267,7 @@ func _build_chunk(k: int) -> Node3D:
 	var road_mi := _strip_mesh(ss, road_d, _mat_road, 0.0, true)
 	road_mi.layers = GROUND_LAYER
 	node.add_child(road_mi)
+	if not await _stage(node, staged): return
 
 	# --- terrain both sides ---
 	# Terrain only needs to reach just past the forest wall.
@@ -254,6 +286,7 @@ func _build_chunk(k: int) -> Node3D:
 	ter.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	ter.layers = GROUND_LAYER
 	node.add_child(ter)
+	if not await _stage(node, staged): return
 
 	# --- guard rails ---
 	for side: float in [-1.0, 1.0]:
@@ -268,6 +301,7 @@ func _build_chunk(k: int) -> Node3D:
 			posts.append(t)
 		s_post += 4.0
 	node.add_child(_multimesh(_mesh_post, posts, _mat_post, false))
+	if not await _stage(node, staged): return
 
 	# --- street lights every 40 m, alternating sides (lit at night and in the rain) ---
 	var lamps: Array[Transform3D] = []
@@ -335,13 +369,13 @@ func _build_chunk(k: int) -> Node3D:
 	if gan:
 		node.add_child(gan)
 
+	if not await _stage(node, staged): return
 	# --- dense roadside forest (baked Poly Haven impostors, one draw call per chunk) ---
 	var density: float = [0.55, 0.85, 1.0][clampi(Game.quality, 0, 2)]
 	if route == Game.Route.FOREST:
 		node.add_child(Vegetation.build_chunk(self, s0, s1, crng, density, Game.quality > 0))
 	else:
 		node.add_child(RouteKit.build_chunk(self, route, s0, s1, crng, clampi(Game.quality, 0, 2)))
-	return node
 
 func _multimesh(mesh: Mesh, xforms: Array[Transform3D], mat: Material, shadows: bool) -> MultiMeshInstance3D:
 	var mm := MultiMesh.new()
