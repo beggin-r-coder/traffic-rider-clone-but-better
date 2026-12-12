@@ -703,7 +703,7 @@ func update_mirrors() -> void:
 	# Medium graphics: refresh the mirrors every other frame to halve their cost.
 	# Chase view: the mirrors are a few pixels tall, every 4th frame is indistinguishable.
 	var every := 1
-	if Game.quality == 1 or mirror_half_rate:
+	if Game.mirror_quality <= 1 or mirror_half_rate:
 		every = 2
 	if mirror_far_view:
 		every = 4
@@ -768,7 +768,7 @@ var top_sim: DropSim
 var _body_frame := 0
 
 func _build_body_sims() -> void:
-	if Game.quality <= 0:
+	if Game.effects_quality <= 0:
 		return
 	var a: Array = DropSim.create(Vector2i(1024, 680))
 	add_child(a[0])
@@ -781,9 +781,9 @@ func _build_body_sims() -> void:
 		sim.r_max = 3.2
 		sim.run_radius = 4.2
 		sim.trail_spacing = 5.0
-	side_sim.max_drops = 1000 if Game.quality >= 2 else 600
+	side_sim.max_drops = 1000 if Game.effects_quality >= 2 else 600
 	side_sim.spawn_rate = 360.0
-	top_sim.max_drops = 600 if Game.quality >= 2 else 380
+	top_sim.max_drops = 600 if Game.effects_quality >= 2 else 380
 	top_sim.spawn_rate = 240.0
 	wet_material.set_shader_parameter("side_map", a[0].get_texture())
 	wet_material.set_shader_parameter("top_map", b[0].get_texture())
@@ -895,7 +895,7 @@ func _find_race_parts() -> void:
 	_flame_pivot.add_child(_flame)
 	_flame.position = Vector3(0, 0, FLAME_L * 0.5)
 	_flame_pivot.visible = false
-	if Game.quality >= 1:
+	if Game.effects_quality >= 1:
 		_flame_light = OmniLight3D.new()
 		_flame_light.light_color = Color(1.0, 0.5, 0.15)
 		_flame_light.omni_range = 1.5

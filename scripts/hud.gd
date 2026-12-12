@@ -60,7 +60,7 @@ func setup(w) -> void:
 	speed_blur.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var bm := ShaderMaterial.new()
 	bm.shader = preload("res://shaders/speed_blur.gdshader")
-	bm.set_shader_parameter("samples", 8 if Game.quality >= 2 else 5)
+	bm.set_shader_parameter("samples", 8 if Game.effects_quality >= 2 else 5)
 	speed_blur.material = bm
 	speed_blur.visible = false
 	root.add_child(speed_blur)
@@ -430,7 +430,7 @@ func refresh(dt: float) -> void:
 	# Motion blur (Settings): the sides of the screen smear with speed, so the cars and scenery
 	# being passed streak by while the road ahead and the bike stay sharp.
 	var blur := clampf((r.kmh() - 90.0) / 170.0, 0.0, 1.0) if not r.is_crashed else 0.0
-	speed_blur.visible = Game.quality >= 1 and Game.motion_blur and blur > 0.01
+	speed_blur.visible = Game.effects_quality >= 1 and Game.motion_blur and blur > 0.01
 	if speed_blur.visible:
 		(speed_blur.material as ShaderMaterial).set_shader_parameter("amount", blur)
 	var la := absi(int(round(rad_to_deg(r.lean))))

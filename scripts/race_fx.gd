@@ -17,7 +17,7 @@ func _ready() -> void:
 	# Each puff boils through the flipbook over its life, swells, turns slowly and fades; the
 	# emitter stays in world space so a trail is left behind the bike.
 	smoke = GPUParticles3D.new()
-	smoke.amount = 110 if Game.quality >= 1 else 40
+	smoke.amount = 110 if Game.effects_quality >= 1 else 40
 	smoke.lifetime = 2.0
 	smoke.local_coords = false
 	smoke.emitting = false

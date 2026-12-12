@@ -26,6 +26,8 @@ func _ready() -> void:
 	if Game.has_flag("shot") and Game.has_flag("menu"):
 		if Game.has_flag("settings"):
 			_show_settings(true)
+			if Game.has_flag("tab"):
+				_select_tab(int(Game.flag("tab", "0")))
 		if Game.has_flag("garage"):
 			_show_garage(true)
 		await get_tree().create_timer(float(Game.flag("at", "1.0"))).timeout
@@ -529,16 +531,28 @@ func _build_settings(parent: Control) -> void:
 			["cycle", "Handling", ["Assisted", "Advanced", "Simulation"], func(): return Game.handling, func(i): Game.handling = i],
 			["cycle", "Debug telemetry", ["Off", "On"], func(): return 1 if Game.debug_overlay else 0, func(i): Game.debug_overlay = i == 1],
 		],
-		"GRAPHICS & SOUND": [
-			["cycle", "Graphics", ["Low", "Medium", "High"], func(): return Game.quality, func(i): Game.quality = i; Game.auto_quality = false],
-			["cycle", "Auto graphics", ["Off", "On"], func(): return 1 if Game.auto_quality else 0, func(i): Game.auto_quality = i == 1],
-			["cycle", "Dynamic resolution", ["Off", "On"], func(): return 1 if Game.dynamic_resolution else 0, func(i): Game.dynamic_resolution = i == 1],
+		"GRAPHICS": [
+			["cycle", "Graphics preset", Game.PRESET_NAMES, func(): return Game.preset,
+				func(i): Game.apply_preset(i if i != Game.Preset.CUSTOM else (0 if Game.preset == Game.Preset.ULTRA else Game.Preset.ULTRA))],
+			["cycle", "Auto graphics (keeps 45+ fps)", ["Off", "On"], func(): return 1 if Game.auto_quality else 0, func(i): Game.auto_quality = i == 1],
 			["cycle", "Frame rate", ["30 (battery)", "60", "90", "120"], func(): return maxi([30, 60, 90, 120].find(Game.frame_rate), 0), func(i): Game.frame_rate = [30, 60, 90, 120][i]; Engine.max_fps = Game.frame_rate],
-			["cycle", "Performance overlay", ["Off", "On"], func(): return 1 if Game.perf_overlay else 0, func(i): Game.perf_overlay = i == 1],
-			["cycle", "Vibration", ["Off", "On"], func(): return 1 if Game.vibration else 0, func(i): Game.vibration = i == 1],
-			["slider", "Volume", 0.0, 1.0, func(): return Game.sfx_volume, func(x): Game.sfx_volume = x],
+			["cycle", "3D resolution", RES_NAMES, func(): return _res_index(), func(i): Game.set_graphics("render_scale", RES_STEPS[i])],
+			["cycle", "Dynamic resolution", ["Off", "On"], func(): return 1 if Game.dynamic_resolution else 0, func(i): Game.dynamic_resolution = i == 1],
+			["cycle", "Shadows", ["Off", "Medium", "High", "Ultra"], func(): return Game.shadow_quality, func(i): Game.set_graphics("shadow_quality", i)],
+			["cycle", "Wet road reflections", ["Off", "Low", "High", "Ultra"], func(): return Game.road_reflections, func(i): Game.set_graphics("road_reflections", i)],
+			["cycle", "Mirrors", ["Static", "30 Hz", "Every frame"], func(): return Game.mirror_quality, func(i): Game.set_graphics("mirror_quality", i)],
+			["cycle", "Bike reflections", ["Sky only", "Smooth", "Every frame"], func(): return Game.bike_reflections, func(i): Game.set_graphics("bike_reflections", i)],
+			["cycle", "Anti-aliasing", ["Off", "MSAA 2x", "MSAA 4x"], func(): return Game.antialiasing, func(i): Game.set_graphics("antialiasing", i)],
+			["cycle", "Scenery detail", ["Low", "Medium", "High"], func(): return Game.scenery_detail, func(i): Game.set_graphics("scenery_detail", i)],
+			["cycle", "Effects (rain, smoke, snow)", ["Low", "Medium", "High"], func(): return Game.effects_quality, func(i): Game.set_graphics("effects_quality", i)],
+			["cycle", "Bloom", ["Off", "On"], func(): return 1 if Game.bloom else 0, func(i): Game.set_graphics("bloom", i == 1)],
 			["cycle", "Motion blur", ["Off", "On"], func(): return 1 if Game.motion_blur else 0, func(i): Game.motion_blur = i == 1],
 			["cycle", "Distance blur", ["Off", "On"], func(): return 1 if Game.distance_blur else 0, func(i): Game.distance_blur = i == 1],
+			["cycle", "Performance overlay", ["Off", "On"], func(): return 1 if Game.perf_overlay else 0, func(i): Game.perf_overlay = i == 1],
+		],
+		"SOUND": [
+			["slider", "Volume", 0.0, 1.0, func(): return Game.sfx_volume, func(x): Game.sfx_volume = x],
+			["cycle", "Vibration", ["Off", "On"], func(): return 1 if Game.vibration else 0, func(i): Game.vibration = i == 1],
 		],
 	}
 	var body := Control.new()
@@ -598,6 +612,19 @@ func _row_shell(title: String) -> HBoxContainer:
 	row.add_child(l)
 	return row
 
+const RES_STEPS := [1.0, 0.9, 0.8, 0.7, 0.6]
+const RES_NAMES := ["100% (native)", "90%", "80%", "70%", "60%"]
+
+func _res_index() -> int:
+	var best := 0
+	for i in RES_STEPS.size():
+		if absf(RES_STEPS[i] - Game.render_scale) < absf(RES_STEPS[best] - Game.render_scale):
+			best = i
+	return best
+
+## Every cycle row re-reads its value after any change (a preset changes many rows at once).
+var _row_refresh: Array[Callable] = []
+
 func _cycle_row(title: String, options: Array, getter: Callable, setter: Callable) -> Control:
 	var row := _row_shell(title)
 	var box := HBoxContainer.new()
@@ -616,8 +643,10 @@ func _cycle_row(title: String, options: Array, getter: Callable, setter: Callabl
 	var step := func(d: int):
 		var i: int = posmod(int(getter.call()) + d, options.size())
 		setter.call(i)
-		val.text = options[i]
+		for r in _row_refresh:
+			r.call()
 		Game.save()
+	_row_refresh.append(func(): if is_instance_valid(val): val.text = options[clampi(int(getter.call()), 0, options.size() - 1)])
 	prev.pressed.connect(func(): step.call(-1))
 	nxt.pressed.connect(func(): step.call(1))
 	box.add_child(prev)

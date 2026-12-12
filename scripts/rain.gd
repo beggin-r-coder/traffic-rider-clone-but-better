@@ -22,12 +22,12 @@ var half_rate := false        # set by PerfGovernor when the phone is struggling
 func setup(r: Rider, rd: Road, ui_parent: Node) -> void:
 	rider = r
 	road = rd
-	_quality = Game.quality
+	_quality = clampi(Game.effects_quality, 0, 2)
 	_build_streaks()
 	_build_splashes()
 	_build_spray()
 	_build_visor(ui_parent)
-	if _quality >= 1:
+	if Game.road_reflections >= 1:
 		_build_reflection()
 
 # ------------------------------------------------------------------ particles
@@ -163,7 +163,7 @@ func _build_visor(ui_parent: Node) -> void:
 
 func _build_reflection() -> void:
 	refl_vp = SubViewport.new()
-	var scale := 0.5 if _quality >= 2 else 0.33
+	var scale := _refl_scale()
 	var vs := get_viewport().get_visible_rect().size
 	refl_vp.size = Vector2i(maxi(int(vs.x * scale), 64), maxi(int(vs.y * scale), 36))
 	refl_vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
@@ -177,6 +177,9 @@ func _build_reflection() -> void:
 	refl_vp.add_child(refl_cam)
 	refl_cam.current = true
 
+func _refl_scale() -> float:
+	return [0.33, 0.33, 0.5, 0.5][clampi(Game.road_reflections, 0, 3)]
+
 func reflection_texture() -> Texture2D:
 	return refl_vp.get_texture() if refl_vp else null
 
@@ -184,7 +187,8 @@ func reflection_texture() -> Texture2D:
 func _update_reflection() -> void:
 	if refl_cam == null:
 		return
-	if _quality == 1 or half_rate:
+	# Low/High: every other frame (the asphalt smears the image; at 60 Hz it's indistinguishable).
+	if Game.road_reflections <= 2 or half_rate:
 		_frame += 1
 		refl_vp.render_target_update_mode = SubViewport.UPDATE_ONCE if _frame % 2 == 0 else SubViewport.UPDATE_DISABLED
 	var cam := rider.camera
@@ -202,7 +206,7 @@ func _update_reflection() -> void:
 	refl_cam.near = cam.near
 	refl_cam.far = minf(cam.far, 400.0)
 	var vs := get_viewport().get_visible_rect().size
-	var scale := 0.5 if _quality >= 2 else 0.33
+	var scale := _refl_scale()
 	var want := Vector2i(maxi(int(vs.x * scale), 64), maxi(int(vs.y * scale), 36))
 	if refl_vp.size != want:
 		refl_vp.size = want

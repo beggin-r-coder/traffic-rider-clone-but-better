@@ -371,11 +371,12 @@ func _fill_chunk_stages(node: Node3D, k: int, staged: bool) -> void:
 
 	if not await _stage(node, staged): return
 	# --- dense roadside forest (baked Poly Haven impostors, one draw call per chunk) ---
-	var density: float = [0.55, 0.85, 1.0][clampi(Game.quality, 0, 2)]
+	var sd := clampi(Game.scenery_detail, 0, 2)
+	var density: float = [0.55, 0.85, 1.0][sd]
 	if route == Game.Route.FOREST:
-		node.add_child(Vegetation.build_chunk(self, s0, s1, crng, density, Game.quality > 0))
+		node.add_child(Vegetation.build_chunk(self, s0, s1, crng, density, sd > 0))
 	else:
-		node.add_child(RouteKit.build_chunk(self, route, s0, s1, crng, clampi(Game.quality, 0, 2)))
+		node.add_child(RouteKit.build_chunk(self, route, s0, s1, crng, sd))
 
 func _multimesh(mesh: Mesh, xforms: Array[Transform3D], mat: Material, shadows: bool) -> MultiMeshInstance3D:
 	var mm := MultiMesh.new()
@@ -388,7 +389,7 @@ func _multimesh(mesh: Mesh, xforms: Array[Transform3D], mat: Material, shadows: 
 	mmi.multimesh = mm
 	if mat:
 		mmi.material_override = mat
-	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadows and Game.quality > 0 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadows and Game.shadow_quality > 0 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return mmi
 
 ## Flat strip across given lateral offsets; UV.x = d (m), UV.y = s (m, wrapped).

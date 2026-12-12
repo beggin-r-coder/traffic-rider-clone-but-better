@@ -46,7 +46,7 @@ static func ensure_loaded() -> void:
 	for sp in _meta["species"]:
 		_species[sp["name"]] = sp
 	material = ShaderMaterial.new()
-	material.shader = preload("res://shaders/impostor_hq.gdshader") if Game.quality >= 2 else preload("res://shaders/impostor.gdshader")
+	material.shader = preload("res://shaders/impostor_hq.gdshader") if Game.scenery_detail >= 2 else preload("res://shaders/impostor.gdshader")
 	material.set_shader_parameter("albedo_atlas", preload("res://assets/vegetation/atlas_albedo.png"))
 	material.set_shader_parameter("normal_atlas", preload("res://assets/vegetation/atlas_normal.png"))
 	material.set_shader_parameter("atlas_px", Vector2(_meta["atlas_w"], _meta["atlas_h"]))
@@ -211,7 +211,7 @@ static func _undergrowth(road: Road, s0: float, s1: float, rng: RandomNumberGene
 		var mmi := MultiMeshInstance3D.new()
 		mmi.multimesh = mm
 		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		mmi.visibility_range_end = UNDERGROWTH_RANGE * (0.6 if Game.quality == 0 else 1.0)
+		mmi.visibility_range_end = UNDERGROWTH_RANGE * (0.6 if Game.scenery_detail == 0 else 1.0)
 		mmi.layers = Road.NO_REFLECT_LAYER
 		out.append(mmi)
 	return out
@@ -243,7 +243,7 @@ static func _grass(road: Road, s0: float, s1: float, rng: RandomNumberGenerator,
 	mmi.multimesh = mm
 	mmi.material_override = grass_material
 	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	mmi.visibility_range_end = GRASS_RANGE * (0.6 if Game.quality == 0 else 1.0)
+	mmi.visibility_range_end = GRASS_RANGE * (0.6 if Game.scenery_detail == 0 else 1.0)
 	mmi.layers = Road.NO_REFLECT_LAYER
 	return mmi
 

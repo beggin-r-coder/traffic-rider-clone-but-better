@@ -9,7 +9,7 @@ var flakes: GPUParticles3D
 func setup(r: Rider) -> void:
 	rider = r
 	flakes = GPUParticles3D.new()
-	flakes.amount = [600, 1500, 2600][clampi(Game.quality, 0, 2)]
+	flakes.amount = [600, 1500, 2600][clampi(Game.effects_quality, 0, 2)]
 	flakes.lifetime = 5.0
 	flakes.preprocess = 5.0
 	flakes.local_coords = false

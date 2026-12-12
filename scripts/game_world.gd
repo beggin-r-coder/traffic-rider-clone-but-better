@@ -82,7 +82,7 @@ func _ready() -> void:
 		street_lights = StreetLightPool.new()
 		street_lights.name = "StreetLights"
 		add_child(street_lights)
-		street_lights.setup(road, [3, 5, 7][clampi(Game.quality, 0, 2)], night)
+		street_lights.setup(road, [3, 5, 7][clampi(Game.scenery_detail, 0, 2)], night)
 	traffic.near_miss.connect(_on_near_miss)
 	traffic.passed.connect(_on_passed)
 	traffic.honk.connect(_on_honk)
@@ -203,7 +203,7 @@ func _setup_rain() -> void:
 	rm.set_shader_parameter("puddles", 1.0)
 	var rt := rain.reflection_texture()
 	rm.set_shader_parameter("has_reflection", rt != null)
-	rm.set_shader_parameter("streak_taps", 10 if Game.quality >= 2 else 6)
+	rm.set_shader_parameter("streak_taps", 10 if Game.road_reflections >= 2 else 6)
 	rm.set_shader_parameter("debug_view", int(Game.flag("roaddebug", "0")))
 	rm.set_shader_parameter("sky_spec_cut", 0.0 if Game.time_of_day == Game.TimeOfDay.NIGHT else 1.0)
 	if rt:
@@ -215,16 +215,10 @@ func _setup_rain() -> void:
 ## Phones have very high-DPI screens; render 3D below native resolution on lower settings.
 func _apply_quality() -> void:
 	var vp := get_viewport()
-	match Game.quality:
-		0:
-			vp.scaling_3d_scale = 0.6
-			vp.msaa_3d = Viewport.MSAA_DISABLED
-		1:
-			vp.scaling_3d_scale = 0.8
-			vp.msaa_3d = Viewport.MSAA_2X
-		_:
-			vp.scaling_3d_scale = 1.0
-			vp.msaa_3d = Viewport.MSAA_4X
+	vp.scaling_3d_scale = clampf(Game.render_scale, 0.5, 1.0)
+	vp.msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X][clampi(Game.antialiasing, 0, 2)]
+	# Shadow map resolution follows the shadow setting (the atlas is shared by the whole scene).
+	RenderingServer.directional_shadow_atlas_set_size([1024, 1024, 2048, 4096][clampi(Game.shadow_quality, 0, 3)], true)
 	if Game.has_flag("shot") or Game.has_flag("shots"):
 		vp.scaling_3d_scale = 1.0
 
@@ -253,7 +247,7 @@ func _build_environment() -> void:
 	sky_mat.set_shader_parameter("v_range", v_range)
 	var sky := Sky.new()
 	sky.sky_material = sky_mat
-	sky.radiance_size = Sky.RADIANCE_SIZE_128 if Game.quality > 0 else Sky.RADIANCE_SIZE_64
+	sky.radiance_size = [Sky.RADIANCE_SIZE_64, Sky.RADIANCE_SIZE_128, Sky.RADIANCE_SIZE_128, Sky.RADIANCE_SIZE_256][Game.preset if Game.preset <= 3 else Game.quality]
 	sky.process_mode = Sky.PROCESS_MODE_QUALITY
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
@@ -263,7 +257,7 @@ func _build_environment() -> void:
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
 	env.tonemap_exposure = 1.05
 	env.tonemap_white = 6.0
-	env.glow_enabled = Game.quality > 0
+	env.glow_enabled = Game.bloom
 	env.glow_intensity = 0.6
 	env.glow_bloom = 0.05
 	env.glow_hdr_threshold = 1.2
@@ -275,9 +269,11 @@ func _build_environment() -> void:
 	env.adjustment_saturation = 1.12
 	env.adjustment_contrast = 1.08
 	sun = DirectionalLight3D.new()
-	sun.shadow_enabled = Game.quality > 0 and not Game.has_flag("noshadow")
-	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
-	sun.directional_shadow_max_distance = 70.0
+	sun.shadow_enabled = Game.shadow_quality > 0 and not Game.has_flag("noshadow")
+	# Medium: one cascade (cheapest); High: two; Ultra: four cascades reaching further.
+	sun.directional_shadow_mode = [DirectionalLight3D.SHADOW_ORTHOGONAL, DirectionalLight3D.SHADOW_ORTHOGONAL,
+		DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS, DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS][clampi(Game.shadow_quality, 0, 3)]
+	sun.directional_shadow_max_distance = [50.0, 50.0, 70.0, 110.0][clampi(Game.shadow_quality, 0, 3)]
 	sun.shadow_blur = 1.0
 	# Rotate the panorama so its sun sits where it lights the scene nicely at the start
 	# (ahead for sunsets, off to the side during the day), then aim the light at it.
@@ -363,7 +359,7 @@ func _build_environment() -> void:
 		env.adjustment_saturation = 0.88
 		env.adjustment_contrast = 1.12
 		# Wide, soft bloom so lights glow through the wet air.
-		env.glow_enabled = Game.quality > 0
+		env.glow_enabled = Game.bloom
 		env.glow_hdr_threshold = 0.8
 		env.glow_intensity = 0.9
 		env.glow_bloom = 0.12

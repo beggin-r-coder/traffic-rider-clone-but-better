@@ -135,7 +135,7 @@ func _ready() -> void:
 	add_child(camera)
 	camera.current = true
 	_add_reflection_probe()
-	bike.enable_mirrors.call_deferred(Game.quality > 0)
+	bike.enable_mirrors.call_deferred(Game.mirror_quality > 0)
 	if SHOW_RIDER:
 		model = RiderModel.new()
 		model.def = def
@@ -147,11 +147,14 @@ func _ready() -> void:
 var probe: ReflectionProbe
 
 func _add_reflection_probe() -> void:
-	if Game.quality <= 0:
+	if Game.bike_reflections <= 0:
 		return
 	probe = ReflectionProbe.new()
 	probe.name = "BikeReflections"
-	probe.update_mode = ReflectionProbe.UPDATE_ALWAYS
+	# Every frame (Ultra) re-renders all six cube faces each frame. "Smooth" uses the time-sliced
+	# mode: the probe moves with the bike, so it re-captures continuously, one face per frame
+	# (about 1/6 of the cost; the soft paint and chrome reflections look the same at speed).
+	probe.update_mode = ReflectionProbe.UPDATE_ALWAYS if Game.bike_reflections >= 2 else ReflectionProbe.UPDATE_ONCE
 	probe.size = Vector3(40, 20, 40)
 	probe.origin_offset = Vector3(0, 0.8, 0)
 	probe.max_distance = 300.0

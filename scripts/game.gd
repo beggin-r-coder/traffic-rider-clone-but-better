@@ -34,9 +34,61 @@ var distance_blur: bool = true    # subtle depth of field far down the road
 var helmet_view: bool = false     # helmet visor frame over the cockpit view
 var assist: bool = true            # steering assist: auto-lean through road curves
 var sfx_volume: float = 0.9
-var quality: int = 1               # 0 low, 1 medium, 2 high
-var auto_quality: bool = true      # let the game move the graphics tier to keep the frame rate
-var dynamic_resolution: bool = true  # render 3D slightly smaller during heavy moments (HUD stays sharp)
+var quality: int = 1               # base tier derived from the preset: 0 low, 1 medium, 2 high/ultra
+var auto_quality: bool = true      # let the game move the graphics preset to keep the frame rate
+var dynamic_resolution: bool = false  # render 3D slightly smaller during heavy moments (HUD stays sharp)
+
+# --- graphics: a preset fills in every item below; changing any item makes it "Custom" ---
+enum Preset { LOW, MEDIUM, HIGH, ULTRA, CUSTOM }
+const PRESET_NAMES := ["Low", "Medium", "High", "Ultra", "Custom"]
+var preset: int = Preset.HIGH
+var render_scale: float = 1.0      # 3D resolution (HUD is always native)
+var shadow_quality: int = 2        # 0 off, 1 medium, 2 high, 3 ultra
+var road_reflections: int = 2      # wet road: 0 off (sheen only), 1 low, 2 high, 3 ultra
+var mirror_quality: int = 1        # 0 static, 1 30 Hz, 2 every frame
+var bike_reflections: int = 1      # paint/chrome world reflections: 0 sky only, 1 smooth, 2 every frame
+var antialiasing: int = 2          # 0 off, 1 MSAA 2x, 2 MSAA 4x
+var scenery_detail: int = 2        # trees, rocks, buildings, street lights: 0..2
+var effects_quality: int = 2       # rain, spray, smoke, snow particles: 0..2
+var bloom: bool = true
+
+## Every item of each preset. High is tuned for mid-range phones (45+ fps at full resolution):
+## it keeps every effect and full resolution, and only refreshes the things the eye can't follow
+## at 60 Hz (mirror image, bike paint reflections, wet-road reflection) every other frame.
+const PRESETS := {
+	Preset.LOW:    {"render_scale": 0.8, "shadow_quality": 0, "road_reflections": 0, "mirror_quality": 0, "bike_reflections": 0, "antialiasing": 0, "scenery_detail": 0, "effects_quality": 0, "bloom": false},
+	Preset.MEDIUM: {"render_scale": 0.9, "shadow_quality": 1, "road_reflections": 1, "mirror_quality": 1, "bike_reflections": 1, "antialiasing": 1, "scenery_detail": 1, "effects_quality": 1, "bloom": true},
+	Preset.HIGH:   {"render_scale": 1.0, "shadow_quality": 2, "road_reflections": 2, "mirror_quality": 1, "bike_reflections": 1, "antialiasing": 2, "scenery_detail": 2, "effects_quality": 2, "bloom": true},
+	Preset.ULTRA:  {"render_scale": 1.0, "shadow_quality": 3, "road_reflections": 3, "mirror_quality": 2, "bike_reflections": 2, "antialiasing": 2, "scenery_detail": 2, "effects_quality": 2, "bloom": true},
+}
+const GRAPHICS_KEYS := ["render_scale", "shadow_quality", "road_reflections", "mirror_quality", "bike_reflections", "antialiasing", "scenery_detail", "effects_quality", "bloom"]
+
+func apply_preset(p: int) -> void:
+	preset = p
+	if PRESETS.has(p):
+		for k in PRESETS[p]:
+			set(k, PRESETS[p][k])
+	_sync_quality()
+
+## Called when the player changes a single graphics item.
+func set_graphics(key: String, value) -> void:
+	set(key, value)
+	auto_quality = false
+	preset = Preset.CUSTOM
+	for p in PRESETS:
+		var same := true
+		for k in PRESETS[p]:
+			if not is_equal_approx(float(get(k)), float(PRESETS[p][k])):
+				same = false
+				break
+		if same:
+			preset = p
+			break
+	_sync_quality()
+
+## The base tier for the few systems that aren't split into their own setting.
+func _sync_quality() -> void:
+	quality = clampi(scenery_detail, 0, 2) if preset == Preset.CUSTOM else clampi(preset, 0, 2)
 var frame_rate: int = 60           # frame-rate cap: 30 (battery), 60, 90, 120
 var perf_overlay: bool = false     # fps / frame time readout
 var vibration: bool = true         # haptic feedback
@@ -81,7 +133,7 @@ func _ready() -> void:
 				flags[s] = true
 	if not has_flag("fresh"):
 		if not FileAccess.file_exists(SAVE_PATH):
-			quality = detect_quality()
+			apply_preset(detect_quality())
 		load_save()
 	if has_flag("mode"):
 		mode = int(flag("mode", "0"))
@@ -125,7 +177,9 @@ func _ready() -> void:
 	if has_flag("helmet"):
 		helmet_view = true
 	if has_flag("quality"):
-		quality = int(flag("quality", "1"))
+		apply_preset(clampi(int(flag("quality", "1")), 0, 3))
+	if has_flag("dynres"):
+		dynamic_resolution = true
 	run_seed = int(flag("seed", str(randi() % 100000)))
 	Engine.max_fps = frame_rate
 	if has_flag("fps"):
@@ -202,20 +256,24 @@ func buy_upgrade(kind: String) -> bool:
 	save()
 	return true
 
-## First launch: pick a starting graphics tier from the GPU; the in-game governor refines it.
+## First launch: pick a starting graphics preset from the GPU; "Auto graphics" refines it.
 func detect_quality() -> int:
 	if OS.get_name() != "Android" and OS.get_name() != "iOS":
-		return 2
+		return Preset.HIGH
 	var gpu := RenderingServer.get_video_adapter_name().to_lower()
 	var rx := RegEx.new()
-	# Current flagships / upper mid-range.
-	rx.compile("adreno.*(6[4-9]\\d|7\\d\\d|8\\d\\d)|mali-g7[1-9]|mali-g[67]\\d0|immortalis|xclipse|powervr.*(dxt|bxm)")
+	# Flagships of the last few years.
+	rx.compile("adreno.*(7[3-9]\\d|8\\d\\d)|immortalis|xclipse 9|mali-g7[1-9]0")
 	if rx.search(gpu):
-		return 2
-	rx.compile("adreno.*(5\\d\\d|6[0-3]\\d)|mali-g(5|6)\\d|mali-g7[0-9]")
+		return Preset.ULTRA
+	# Mid-range and older flagships: High is tuned to hold 45+ fps on these.
+	rx.compile("adreno.*(6[1-9]\\d|7[0-2]\\d)|mali-g7\\d|mali-g6[1-9]0|mali-g57|xclipse|powervr.*(dxt|bxm)")
 	if rx.search(gpu):
-		return 1
-	return 0 if gpu != "" else 1
+		return Preset.HIGH
+	rx.compile("adreno.*(5[1-9]\\d|60\\d)|mali-g(5|6)\\d")
+	if rx.search(gpu):
+		return Preset.MEDIUM
+	return Preset.LOW if gpu != "" else Preset.MEDIUM
 
 func save() -> void:
 	if has_flag("nosave"):
@@ -241,6 +299,10 @@ func save() -> void:
 	c.set_value("settings", "debug_overlay", debug_overlay)
 	c.set_value("settings", "sfx_volume", sfx_volume)
 	c.set_value("settings", "quality", quality)
+	c.set_value("settings", "preset", preset)
+	c.set_value("settings", "gfx_v", 2)
+	for k in GRAPHICS_KEYS:
+		c.set_value("graphics", k, get(k))
 	c.set_value("settings", "auto_quality", auto_quality)
 	c.set_value("settings", "dynamic_resolution", dynamic_resolution)
 	c.set_value("settings", "frame_rate", frame_rate)
@@ -287,8 +349,17 @@ func load_save() -> void:
 	debug_overlay = c.get_value("settings", "debug_overlay", debug_overlay)
 	sfx_volume = c.get_value("settings", "sfx_volume", sfx_volume)
 	quality = c.get_value("settings", "quality", quality)
+	if c.has_section_key("settings", "preset"):
+		preset = c.get_value("settings", "preset", preset)
+		for k in GRAPHICS_KEYS:
+			set(k, c.get_value("graphics", k, get(k)))
+		_sync_quality()
+	else:
+		apply_preset(clampi(quality, 0, 2))   # saves from before per-item settings
 	auto_quality = c.get_value("settings", "auto_quality", auto_quality)
-	dynamic_resolution = c.get_value("settings", "dynamic_resolution", dynamic_resolution)
+	# Older saves had dynamic resolution on by default; it's now opt-in (full resolution always).
+	if c.get_value("settings", "gfx_v", 1) >= 2:
+		dynamic_resolution = c.get_value("settings", "dynamic_resolution", dynamic_resolution)
 	frame_rate = c.get_value("settings", "frame_rate", frame_rate)
 	perf_overlay = c.get_value("settings", "perf_overlay", perf_overlay)
 	vibration = c.get_value("settings", "vibration", vibration)
