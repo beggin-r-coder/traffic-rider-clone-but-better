@@ -7,9 +7,9 @@ class_name BikeDefs
 const LIST := [
 	{
 		"id": "r1",
-		"name": "Yamaha YZF-R1",
+		"name": "Velox R10",
 		"price": 0,
-		"blurb": "Crossplane inline-4. The balanced all-rounder.",
+		"blurb": "Litre-class inline-4. The balanced all-rounder.",
 		# performance
 		"mass": 285.0, "power": 128000.0, "cda": 0.29, "redline": 14000.0, "idle": 1300.0,
 		"gear_top": [41.0, 53.0, 62.0, 70.0, 77.5, 84.5], "max_lean": 54.0, "handling": 1.0,
@@ -27,7 +27,7 @@ const LIST := [
 	},
 	{
 		"id": "zx6r",
-		"name": "Kawasaki Ninja ZX-6R",
+		"name": "Kestrel 600",
 		"price": 9000,
 		"blurb": "Screaming 636 cc middleweight. Light and razor sharp.",
 		"mass": 272.0, "power": 92000.0, "cda": 0.28, "redline": 16000.0, "idle": 1400.0,

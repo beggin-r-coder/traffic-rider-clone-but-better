@@ -69,7 +69,7 @@ func _draw_warning_panel(f: Font) -> void:
 	var bulb_check := now - dash.start_ms < 2500          # all lamps light at start-up
 	var lights := [
 		[">" if dash.indicator > 0 else "<", Color(0.15, 0.9, 0.3), dash.indicator != 0 and blink],
-		["KTRC", Color(1.0, 0.55, 0.1), dash.tc_on],
+		["TC", Color(1.0, 0.55, 0.1), dash.tc_on],
 		["OIL", Color(0.95, 0.2, 0.15), false],
 		["HI", Color(0.25, 0.5, 1.0), dash.lights_on],
 		["N", Color(0.2, 1.0, 0.35), dash.gear <= 0 or dash.speed < 1.0],
@@ -211,7 +211,7 @@ func _draw_lcd(f: Font, _t: float) -> void:
 	draw_string(f, Vector2(l.end.x - 86, y0 + 200), "km/h", HORIZONTAL_ALIGNMENT_LEFT, -1, 24, LCD_INK)
 	# Mode line + odometer.
 	draw_line(Vector2(x0 + 70, y0 + 232), Vector2(l.end.x - 14, y0 + 232), LCD_INK, 2.0)
-	draw_string(f, Vector2(x0 + 70, y0 + 256), "POWER  KTRC  KQS", HORIZONTAL_ALIGNMENT_LEFT, -1, 17, LCD_INK)
+	draw_string(f, Vector2(x0 + 70, y0 + 256), "POWER  TC  QS", HORIZONTAL_ALIGNMENT_LEFT, -1, 17, LCD_INK)
 	draw_string(f, Vector2(x0 + 76, y0 + 306), "F", HORIZONTAL_ALIGNMENT_LEFT, -1, 40, LCD_INK)
 	draw_string(f, Vector2(x0 + 128, y0 + 306), "2", HORIZONTAL_ALIGNMENT_LEFT, -1, 36, LCD_INK)
 	draw_string(f, Vector2(x0 + 168, y0 + 296), "ODO", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, LCD_INK)
@@ -267,7 +267,7 @@ static func _rect_in_circle(r: Rect2, c: Vector2, radius: float) -> PackedVector
 
 const SEGS := [0x3F, 0x06, 0x5B, 0x4F, 0x66, 0x6D, 0x7D, 0x07, 0x7F, 0x6F]
 
-## One 7-segment digit (slightly slanted, like the Kawasaki LCD).
+## One 7-segment digit (slightly slanted, like a sport-bike LCD).
 func _seg_digit(d: int, r: Rect2, th: float, col: Color = LCD_INK) -> void:
 	var m: int = SEGS[clampi(d, 0, 9)]
 	var x0 := r.position.x
