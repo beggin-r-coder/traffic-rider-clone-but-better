@@ -220,5 +220,12 @@ if __name__ == "__main__":
     fix(ZX + "Decal_albedo.png",
         lambda i: clear_alpha(i, (488, 728, 608, 896)),                 # "Ninja"
         lambda i: clear_alpha(i, (668, 642, 788, 822)),                 # "Ninja"
+        lambda i: clear_alpha(i, (55, 170, 175, 325)),                  # model name, tail
+        lambda i: clear_alpha(i, (275, 240, 390, 390)),                 # model name, tail
+        lambda i: clear_alpha(i, (520, 265, 580, 510)),                 # maker mark + name, tank
+        lambda i: clear_alpha(i, (690, 195, 750, 440)),                 # maker mark + name, tank
+        lambda i: clear_alpha(i, (800, 360, 835, 475)),                 # small name, dash
+        lambda i: clear_alpha(i, (55, 465, 170, 805)),                 # name, lower fairing
+        lambda i: clear_alpha(i, (255, 625, 360, 980)),                 # name, lower fairing
         lambda i: emboss(i, (978, 684, 1016, 722), 14),                 # maker's mark on the speedo face
     )
