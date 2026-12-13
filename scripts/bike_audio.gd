@@ -31,6 +31,7 @@ var oneshots: Array[AudioStreamPlayer] = []
 var _horn: AudioStreamWAV
 var _whoosh: AudioStreamWAV
 var _crash: AudioStreamWAV
+var _thud: AudioStreamWAV
 var _shift: AudioStreamWAV
 var _bonus: AudioStreamWAV
 var _engine_bus := -1
@@ -98,6 +99,7 @@ func _ready() -> void:
 	_horn = render_horn()
 	_whoosh = render_whoosh()
 	_crash = render_crash()
+	_thud = render_thud()
 	_shift = render_shift()
 	_bonus = render_bonus()
 	for i in 4:
@@ -212,10 +214,12 @@ func _make_bus(n: String) -> int:
 		# Clear old effects from a previous run.
 		while AudioServer.get_bus_effect_count(idx) > 0:
 			AudioServer.remove_bus_effect(idx, 0)
+		AudioServer.set_bus_mute(idx, false)      # a previous run may have ended blacked out
 		return idx
 	AudioServer.add_bus()
 	idx = AudioServer.bus_count - 1
 	AudioServer.set_bus_name(idx, n)
+	AudioServer.set_bus_mute(idx, false)
 	AudioServer.set_bus_send(idx, "Master")
 	return idx
 
@@ -316,6 +320,18 @@ func play_whoosh(speed: float, vol_db: float = -4.0) -> void:
 
 func play_crash() -> void:
 	_play(_crash, 0.0)
+
+## The crash cut-to-black: one heavy body thud, everything else goes quiet.
+func play_thud() -> void:
+	_play(_thud, 3.0)
+
+## Silence the engine, wind and road noise while the screen is black (rain keeps falling).
+func blackout(on: bool) -> void:
+	AudioServer.set_bus_mute(_engine_bus, on)
+	AudioServer.set_bus_mute(_wind_bus, on)
+	for p in [roar, scrape]:
+		if p:
+			p.stream_paused = on or _paused
 
 var _last_gear := 1
 func on_shift(gear: int) -> void:
@@ -567,6 +583,30 @@ static func render_crash() -> AudioStreamWAV:
 			if dt > 0.0 and dt < 0.4:
 				v += (sin(TAU * 1250.0 * dt) + sin(TAU * 1873.0 * dt) * 0.6 + sin(TAU * 3120.0 * dt) * 0.3) * exp(-dt * 14.0) * 0.35
 		out[i] = tanh(v * 1.4) * 0.85
+	return _wav(out, false)
+
+## A dull, heavy impact: a pitch-dropping low thump, a muffled crunch and a short floor rumble.
+static func render_thud() -> AudioStreamWAV:
+	var r := RandomNumberGenerator.new()
+	r.seed = 11
+	var dur := 1.3
+	var n := int(dur * SR)
+	var out := PackedFloat32Array()
+	out.resize(n)
+	var lp := 0.0
+	var lp2 := 0.0
+	var ph := 0.0
+	for i in n:
+		var t := float(i) / SR
+		var f := 38.0 + 70.0 * exp(-t * 18.0)           # 108 Hz falling to 38 Hz
+		ph += TAU * f / SR
+		var body := sin(ph) * exp(-t * 4.5) * 1.1
+		lp += (r.randf_range(-1, 1) - lp) * 0.08      # heavily low-passed noise: the crunch
+		lp2 += (lp - lp2) * 0.3
+		var crunch := lp2 * 6.0 * exp(-t * 16.0)
+		var click := r.randf_range(-1, 1) * exp(-t * 220.0) * 0.5
+		var rumble := sin(TAU * 31.0 * t) * exp(-t * 2.2) * 0.35 * clampf(t * 20.0, 0.0, 1.0)
+		out[i] = tanh((body + crunch + click + rumble) * 1.6) * 0.95
 	return _wav(out, false)
 
 static func render_shift() -> AudioStreamWAV:

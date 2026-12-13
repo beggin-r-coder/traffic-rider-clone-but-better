@@ -102,6 +102,7 @@ var _limiter_t := 0.0
 var _coolant := 0.3
 var autopilot_shifts := false   # autopilot / tests drive: keep the automatic gearbox
 var _thrown: Node3D
+var _model_local := Transform3D()     # rider model's place on the bike, to put it back on a revive
 var _thrown_vel := Vector3.ZERO
 var _thrown_spin := Vector3.ZERO
 var _thrown_ground := 0.0
@@ -183,6 +184,39 @@ func reset_at(start_s: float, start_d: float) -> void:
 	wheelie_angle = 0.0
 	_wheelie_on = false
 	_chase_init = false
+
+## Back on the bike after a crash (revive): upright at `at_s` / `at_d`, rolling at `speed` m/s
+## in a gear that suits it, rider back in the saddle.
+func revive(at_s: float, at_d: float, speed: float) -> void:
+	if model and _thrown:
+		_thrown.remove_child(model)
+		bike.lean_node.add_child(model)
+		model.transform = _model_local
+		model.frozen = false
+		model.set_first_person(view == Game.View.FIRST_PERSON and not Game.has_flag("photo"))
+	if _thrown:
+		_thrown.queue_free()
+		_thrown = null
+	s = at_s
+	d = at_d
+	psi = 0.0
+	v = speed
+	lean = 0.0
+	lean_rate = 0.0
+	is_crashed = false
+	crash_time = 0.0
+	wheelie_angle = 0.0
+	_wheelie_on = false
+	scrape = 0.0
+	_cam_shake = 0.0
+	_chase_init = false
+	gear = 1
+	while gear < 6 and v > GEAR_TOP[gear - 1] * top_mult * 0.8:
+		gear += 1
+	rpm = maxf(IDLE_RPM, v / (GEAR_TOP[gear - 1] * top_mult) * REDLINE)
+	shift_timer = 0.0
+	bike.set_lean(0.0)
+	bike.global_transform = bike_transform()
 
 func kmh() -> float:
 	return v * 3.6
@@ -508,6 +542,7 @@ func _throw_rider(t: Transform3D) -> void:
 	var lt := bike.lean_node.global_transform
 	_thrown.global_transform = Transform3D(lt.basis, lt * Vector3(0, 1.0, 0.15))
 	if model:
+		_model_local = model.transform
 		var g := model.global_transform
 		model.get_parent().remove_child(model)
 		_thrown.add_child(model)

@@ -142,6 +142,12 @@ var best_scores := {}              # mode(int) -> score
 var best_distance := 0.0
 const TEST_UNLIMITED_CASH := true
 var cash := 0
+## Premium currency: spent on revives after a crash. Earned slowly by riding (see gems_for_run).
+var gems := 10
+## Gems to revive: the first, second and third revive in one run (no more after that).
+const REVIVE_GEM_COSTS := [5, 10, 20]
+## Revives a run may buy by watching a rewarded ad.
+const REVIVE_ADS_PER_RUN := 1
 var bike_color := 0
 var bike := 0                      # index into BikeDefs.LIST
 var owned_bikes: Array = [0]
@@ -200,9 +206,13 @@ func _ready() -> void:
 		view = View.CHASE if flag("view", "fp") == "chase" else View.FIRST_PERSON
 	if has_flag("touch"):
 		steering = Steering.TOUCH
-	# TESTING: unlimited coins so every bike / upgrade / paint can be tried. Set to false to ship.
-	if TEST_UNLIMITED_CASH:
+	# TESTING: unlimited coins so every bike / upgrade / paint can be tried. Never in a store build
+	# (the "Android Store" export preset sets the "store" feature).
+	if TEST_UNLIMITED_CASH and not OS.has_feature("store"):
 		cash = maxi(cash, 9_999_999)
+		gems = maxi(gems, 99)
+	if has_flag("gems"):
+		gems = int(flag("gems", "0"))
 	if has_flag("cash"):
 		cash = int(flag("cash", "0"))
 	if has_flag("bike"):
@@ -275,14 +285,27 @@ func flag(n: String, def = null):
 func best_score(m: int) -> int:
 	return int(best_scores.get(m, 0))
 
-func submit_run(m: int, score: int, distance: float, earned: int) -> bool:
+func submit_run(m: int, score: int, distance: float, earned: int, gems_earned: int = 0) -> bool:
 	var is_best := score > best_score(m)
 	if is_best:
 		best_scores[m] = score
 	best_distance = maxf(best_distance, distance)
 	cash += earned
+	gems += gems_earned
 	save()
 	return is_best
+
+## Gems for a finished run: one per 2 km ridden, plus one for a new best.
+static func gems_for_run(distance: float, is_best: bool) -> int:
+	return int(distance / 2000.0) + (1 if is_best else 0)
+
+## Spend gems; false (and nothing spent) if there are not enough.
+func spend_gems(n: int) -> bool:
+	if gems < n:
+		return false
+	gems -= n
+	save()
+	return true
 
 func upgrade_level(kind: String) -> int:
 	return int(upgrades.get(kind, 0))
@@ -358,6 +381,7 @@ func save() -> void:
 	c.set_value("progress", "best_scores", best_scores)
 	c.set_value("progress", "best_distance", best_distance)
 	c.set_value("progress", "cash", cash)
+	c.set_value("progress", "gems", gems)
 	c.set_value("progress", "bike_color", bike_color)
 	c.set_value("progress", "upgrades", upgrades)
 	c.set_value("progress", "bike", bike)
@@ -416,6 +440,7 @@ func load_save() -> void:
 	best_scores = c.get_value("progress", "best_scores", {})
 	best_distance = c.get_value("progress", "best_distance", 0.0)
 	cash = c.get_value("progress", "cash", 0)
+	gems = c.get_value("progress", "gems", gems)
 	bike_color = c.get_value("progress", "bike_color", 0)
 	bike = c.get_value("progress", "bike", 0)
 	owned_bikes = c.get_value("progress", "owned_bikes", [0])

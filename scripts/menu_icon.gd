@@ -1,7 +1,7 @@
 extends Control
 class_name MenuIcon
 ## Small vector icons for the menus, drawn with canvas primitives (crisp at any size, no image
-## assets): play, chevrons, bike, road, sun, moon, cloud, rain, gear, coin, trophy.
+## assets): play, chevrons, bike, road, sun, moon, cloud, rain, gear, coin, gem, trophy.
 
 var kind := "play":
 	set(v):
@@ -85,6 +85,15 @@ func _draw() -> void:
 			draw_circle(c, s * 0.46, Color(1.0, 0.72, 0.15))
 			draw_arc(c, s * 0.34, 0, TAU, 28, Color(0.75, 0.45, 0.05), maxf(1.5, s * 0.07), true)
 			draw_string(get_theme_default_font(), c + Vector2(-s * 0.15, s * 0.19), "$", HORIZONTAL_ALIGNMENT_LEFT, -1, int(s * 0.55), Color(0.5, 0.28, 0.02))
+		"gem":
+			# Cut gem: table on top, crown facets, pointed pavilion.
+			var top := [o + Vector2(0.3, 0.14) * s, o + Vector2(0.7, 0.14) * s]
+			var mid := [o + Vector2(0.06, 0.38) * s, o + Vector2(0.94, 0.38) * s]
+			var tip := o + Vector2(0.5, 0.92) * s
+			draw_colored_polygon(PackedVector2Array([top[0], top[1], mid[1], tip, mid[0]]), Color(0.2, 0.85, 1.0))
+			draw_colored_polygon(PackedVector2Array([top[0], top[1], mid[1], mid[0]]), Color(0.55, 0.95, 1.0))
+			draw_colored_polygon(PackedVector2Array([mid[0], o + Vector2(0.38, 0.38) * s, tip]), Color(0.1, 0.62, 0.9))
+			draw_colored_polygon(PackedVector2Array([o + Vector2(0.62, 0.38) * s, mid[1], tip]), Color(0.08, 0.5, 0.8))
 		"trophy":
 			draw_colored_polygon(PackedVector2Array([o + Vector2(0.22, 0.1) * s, o + Vector2(0.78, 0.1) * s, o + Vector2(0.7, 0.42) * s, o + Vector2(0.5, 0.58) * s, o + Vector2(0.3, 0.42) * s]), color)
 			draw_arc(o + Vector2(0.22, 0.26) * s, s * 0.12, PI * 0.5, PI * 1.5, 12, color, w * 0.8, true)

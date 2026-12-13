@@ -209,6 +209,14 @@ func _recycle(c: Car) -> void:
 	list.append(c)
 	_pool[c.pack_idx] = list
 
+## Remove every car between `s_from` and `s_to` (a clear road to restart on after a revive).
+func clear_range(s_from: float, s_to: float) -> void:
+	for i in range(cars.size() - 1, -1, -1):
+		var c := cars[i]
+		if c.s > s_from and c.s < s_to:
+			cars.remove_at(i)
+			_recycle(c)
+
 func _exit_tree() -> void:
 	for list in _pool.values():
 		for c: Car in list:

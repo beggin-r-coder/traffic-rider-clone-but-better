@@ -10,6 +10,7 @@ var settings_panel: Control
 var _t := 0.0
 var best_lbl: Label
 var cash_lbl: Label
+var gem_lbl: Label
 var garage_panel: Control
 var _upgrade_rows := {}
 var _paint_btns: Array[Button] = []
@@ -249,6 +250,18 @@ func _build_ui() -> void:
 	cash_lbl = _text("", F_BTN, 24, Color.WHITE)
 	ph.add_child(cash_lbl)
 	top.add_child(pill)
+	var gpill := PanelContainer.new()
+	gpill.add_theme_stylebox_override("panel", _box(Color(0, 0, 0, 0.45), 26, Color(1, 1, 1, 0.12), 1, 18, 8))
+	var gh := HBoxContainer.new()
+	gh.add_theme_constant_override("separation", 10)
+	gpill.add_child(gh)
+	var gem := MenuIcon.new()
+	gem.kind = "gem"
+	gem.custom_minimum_size = Vector2(28, 28)
+	gh.add_child(gem)
+	gem_lbl = _text("", F_BTN, 24, Color.WHITE)
+	gh.add_child(gem_lbl)
+	top.add_child(gpill)
 	var gear := _icon_button("gear", 52)
 	gear.pressed.connect(func(): _show_settings(true))
 	top.add_child(gear)
@@ -312,7 +325,7 @@ func _build_ui() -> void:
 	var fill := Control.new()
 	fill.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	bottom.add_child(fill)
-	var credit := _text("Sport bike model by Hari (Sketchfab)  ·  Second bike + rider models: user supplied  ·  City: \"Cyberpunk City\" and \"city\" by golukumar (Sketchfab, CC-BY 4.0)", F_BODY, 12, Color(1, 1, 1, 0.35))
+	var credit := _text("Sport bike model by Hari (Sketchfab)  ·  City: \"Cyberpunk City\" and \"city\" by golukumar (Sketchfab, CC-BY 4.0)  ·  Full credits: Settings > About", F_BODY, 12, Color(1, 1, 1, 0.35))
 	credit.add_theme_constant_override("outline_size", 0)
 	bottom.add_child(credit)
 
@@ -322,6 +335,7 @@ func _build_ui() -> void:
 	_select_mode(Game.mode)
 	_select_time(Game.time_of_day)
 	cash_lbl.text = _money(Game.cash)
+	gem_lbl.text = str(Game.gems)
 	_set_page("home")
 
 ## Full-rect margin container inset by the device safe area (notches, rounded corners).
@@ -565,6 +579,9 @@ func _build_settings(parent: Control) -> void:
 			["slider", "Volume", 0.0, 1.0, func(): return Game.sfx_volume, func(x): Game.sfx_volume = x],
 			["cycle", "Vibration", ["Off", "On"], func(): return 1 if Game.vibration else 0, func(i): Game.vibration = i == 1],
 		],
+		"ABOUT": [
+			["about"],
+		],
 	}
 	var body := Control.new()
 	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -587,6 +604,8 @@ func _build_settings(parent: Control) -> void:
 		for row in pages[title]:
 			if row[0] == "cycle":
 				list.add_child(_cycle_row(row[1], row[2], row[3], row[4]))
+			elif row[0] == "about":
+				list.add_child(_about_view(sc))
 			elif row[0] == "button":
 				var br := _row_shell(row[1])
 				var b := _flat_button(row[2], RED, 19)
@@ -599,6 +618,52 @@ func _build_settings(parent: Control) -> void:
 		_tab_pages.append(sc)
 		k += 1
 	_select_tab(0)
+
+## Credits and licences: the asset credits, then the engine's MIT licence and the licences of
+## the third-party code built into it (all required to be shown in the app). Filled in lazily,
+## the first time the page is opened.
+func _about_view(page: Control) -> Control:
+	var rt := RichTextLabel.new()
+	rt.bbcode_enabled = true
+	rt.fit_content = true
+	rt.scroll_active = false
+	rt.selection_enabled = false
+	rt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	rt.add_theme_font_size_override("normal_font_size", 17)
+	rt.add_theme_font_size_override("bold_font_size", 21)
+	rt.add_theme_color_override("default_color", Color(1, 1, 1, 0.8))
+	page.visibility_changed.connect(func():
+		if page.visible and rt.text == "":
+			rt.text = _about_text())
+	return rt
+
+func _about_text() -> String:
+	var t := "[b]THROTTLE RUSH[/b]  v%s\n\n" % ProjectSettings.get_setting("application/config/version", "")
+	t += "All vehicles in this game are fictional. Any resemblance to real products is coincidental.\n\n"
+	t += "[b]Credits[/b]\n"
+	var f := FileAccess.open("res://CREDITS.txt", FileAccess.READ)
+	if f:
+		t += f.get_as_text().replace("[", "[lb]") + "\n"
+	var fl := FileAccess.open("res://assets/fonts/LICENSE-Inter.txt", FileAccess.READ)
+	if fl:
+		t += "[b]Font license (Inter)[/b]\n" + fl.get_as_text().replace("[", "[lb]") + "\n"
+	t += "[b]Engine[/b]\nThis game uses the Godot Engine (godotengine.org), available under the following license:\n\n"
+	t += Engine.get_license_text().replace("[", "[lb]") + "\n"
+	t += "[b]Third-party components in the engine[/b]\n"
+	var lic := Engine.get_license_info()
+	var used := {}
+	for comp in Engine.get_copyright_info():
+		var lines := ""
+		for part in comp["parts"]:
+			for c in part["copyright"]:
+				lines += "  (c) " + String(c) + "\n"
+			used[part["license"]] = true
+		t += "%s\n%s" % [comp["name"], lines.replace("[", "[lb]")]
+	t += "\n[b]License texts[/b]\n"
+	for k in used:
+		if lic.has(k):
+			t += "\n[b]%s[/b]\n%s\n" % [k, String(lic[k]).replace("[", "[lb]")]
+	return t
 
 func _select_tab(i: int) -> void:
 	for k in _tab_pages.size():

@@ -56,6 +56,13 @@ var _shot_dir := ""
 var _shot_path := ""
 var _shot_at := 0.0
 var _crash_count := 0
+var _gem_revives := 0          # revives bought with gems this run
+var _ad_revives := 0           # revives earned by watching an ad this run
+var _crash_v := 0.0            # speed (m/s) at the moment of the crash
+var _crash_d := 0.0            # lateral position at the moment of the crash
+var _invuln := 0.0             # seconds of traffic immunity left after a revive
+var _blink_t := 0.0
+const REVIVE_OFFER_SECONDS := 7.0
 var _sim_time := 0.0
 var _quitting := false
 var _max_lean := 0.0
@@ -609,7 +616,7 @@ func _step(dt: float) -> void:
 		State.RIDING:
 			run_time += dt
 			_read_input(dt)
-			if Game.has_flag("crashat") and run_time >= float(Game.flag("crashat")):
+			if Game.has_flag("crashat") and run_time >= float(Game.flag("crashat")) and _crash_count == 0 and _gem_revives + _ad_revives == 0:
 				rider.crash("test")
 		State.CRASHED, State.OVER:
 			rider.throttle = 0.0
@@ -627,6 +634,13 @@ func _step(dt: float) -> void:
 		var hit := traffic.check_player(rider.s, rider.d, rider.v, Rider.BIKE_HALF_LEN, Rider.BIKE_HALF_W)
 		if hit and Game.benchmarking:
 			hit = null      # benchmark rides through traffic: it must never end in a crash
+		if _invuln > 0.0:
+			_invuln -= dt
+			hit = null      # just revived: ghost through traffic for a moment
+			_blink_t += dt
+			rider.bike.visible = Game.view != Game.View.CHASE or _invuln <= 0.0 or fmod(_blink_t, 0.24) < 0.16
+			if _invuln <= 0.0:
+				rider.bike.visible = true
 		if hit:
 			if autopilot:
 				print("[autotest] hit car ds=%.2f dd=%.2f car_d=%.2f target_d=%.2f car_v=%.1f kind=%s player_d=%.2f psi=%.3f auto_lane=%.2f" % [hit.s - rider.s, hit.d - rider.d, hit.d, hit.target_d, hit.speed, hit.kind, rider.d, rider.psi, _auto_lane])
@@ -634,9 +648,6 @@ func _step(dt: float) -> void:
 			rider.crash("car")
 		else:
 			_score(dt)
-	elif state == State.CRASHED:
-		if rider.crash_time > 2.2:
-			_game_over()
 
 func _read_input(dt: float) -> void:
 	if autopilot:
@@ -784,19 +795,93 @@ func _on_gear(g: int) -> void:
 
 func _on_crash(reason: String) -> void:
 	state = State.CRASHED
+	_crash_v = rider.v
+	_crash_d = rider.d
+	# Hard cut to black on impact: one heavy thud, the engine dies, "CRASHED" slams in, then the
+	# revive offer.
 	if audio:
-		audio.play_crash()
-	sparks.emitting = true
+		audio.play_thud()
+		audio.blackout(true)
 	Haptics.pulse(320, 1.0)
-	hud.show_message("CRASHED", 2.0)
-	hud.show_retry(true)
-	# Slow motion at the moment of impact, easing back to real time (see _update_slowmo).
-	if not autopilot:
-		_slowmo_t = 0.0
-		Engine.time_scale = 0.25
+	hud.crash_blackout()
 	if autopilot:
 		_crash_count += 1
 		print("[autotest] crash reason=%s t=%.1f s=%.0f kmh=%.0f score=%d" % [reason, run_time, rider.s, rider.kmh(), int(score)])
+	await get_tree().create_timer(1.1, true, false, true).timeout
+	if state == State.CRASHED:
+		_offer_revive()
+
+func _gem_cost() -> int:
+	return Game.REVIVE_GEM_COSTS[_gem_revives] if _gem_revives < Game.REVIVE_GEM_COSTS.size() else -1
+
+func _offer_revive() -> void:
+	var cost := _gem_cost()
+	var ad_ok := _ad_revives < Game.REVIVE_ADS_PER_RUN and Ads.rewarded_available()
+	if cost < 0 and not ad_ok:
+		decline_revive()
+		return
+	if autopilot and not Game.has_flag("reviveui"):
+		# Tests: --revive=ad / --revive=gems exercise a revive path; otherwise decline at once.
+		var how := String(Game.flag("revive", "no"))
+		print("[autotest] revive offer gems=%d ad=%s have=%d choose=%s" % [cost, str(ad_ok), Game.gems, how])
+		if how == "ad" and ad_ok:
+			revive_with_ad()
+		elif how == "gems" and cost >= 0 and Game.gems >= cost:
+			revive_with_gems()
+		else:
+			decline_revive()
+		return
+	hud.show_revive_offer(cost, ad_ok, REVIVE_OFFER_SECONDS)
+
+func revive_with_ad() -> void:
+	if state != State.CRASHED:
+		return
+	Ads.show_rewarded(func(ok: bool):
+		if state != State.CRASHED:
+			return
+		if ok:
+			_ad_revives += 1
+			_revive()
+		else:
+			_offer_revive())
+
+func revive_with_gems() -> void:
+	if state != State.CRASHED:
+		return
+	var cost := _gem_cost()
+	if cost >= 0 and Game.spend_gems(cost):
+		_gem_revives += 1
+		_revive()
+
+func decline_revive() -> void:
+	if state != State.CRASHED:
+		return
+	hud.end_blackout_offer()
+	_game_over()
+
+## Back on the bike where the crash happened: centred in the nearest lane, traffic cleared around
+## it, rolling at a good part of the old speed, briefly immune to traffic.
+func _revive() -> void:
+	var lane := _crash_d
+	var best := INF
+	for ld in traffic.lanes_for(1):
+		if absf(float(ld) - _crash_d) < best:
+			best = absf(float(ld) - _crash_d)
+			lane = float(ld)
+	traffic.clear_range(rider.s - 40.0, rider.s + 160.0)
+	rider.revive(rider.s, lane, clampf(_crash_v * 0.65, 12.0, 32.0))
+	state = State.RIDING
+	_invuln = 2.5
+	_blink_t = 0.0
+	combo = 0
+	combo_timer = 0.0
+	sparks.emitting = false
+	if audio:
+		audio.blackout(false)
+	hud.lift_blackout()
+	hud.show_message("GO!", 0.8)
+	if autopilot:
+		print("[autotest] revived s=%.0f d=%.2f v=%.1f gems=%d" % [rider.s, rider.d, rider.v, Game.gems])
 
 func _update_slowmo(delta: float) -> void:
 	if _slowmo_t < 0.0:
@@ -817,8 +902,9 @@ func _game_over() -> void:
 		perf.end_of_run(run_time)
 	hud.show_retry(false)
 	var earned := int(score / 25.0) + near_misses * 5
-	var is_best := Game.submit_run(Game.mode, int(score), rider.distance, earned)
-	hud.show_game_over(int(score), rider.distance, top_speed, near_misses, earned, is_best)
+	var gems_won := Game.gems_for_run(rider.distance, int(score) > Game.best_score(Game.mode))
+	var is_best := Game.submit_run(Game.mode, int(score), rider.distance, earned, gems_won)
+	hud.show_game_over(int(score), rider.distance, top_speed, near_misses, earned, is_best, gems_won)
 	if autopilot:
 		print("[autotest] game_over score=%d dist=%.0f top=%.0f near=%d earned=%d best=%s" % [int(score), rider.distance, top_speed, near_misses, earned, str(is_best)])
 		if _until <= 0.0 or Game.harness_time < _until:

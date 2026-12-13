@@ -218,6 +218,7 @@ func setup(w) -> void:
 	retry_btn.visible = false
 	root.add_child(retry_btn)
 
+	_build_blackout()
 	_tilt_neutral = _raw_tilt()
 	show_message("3", 1.0)
 
@@ -415,6 +416,7 @@ func recenter_tilt() -> void:
 # ------------------------------------------------------------------ per-frame
 
 func refresh(dt: float) -> void:
+	_tick_revive(dt)
 	var r: Rider = world.rider
 	if gear_lbl.visible:
 		gear_lbl.text = str(r.gear)
@@ -560,6 +562,187 @@ func popup(text: String, combo: int) -> void:
 		popup_box.get_child(popup_box.get_child_count() - 1).queue_free()
 		break
 
+# ------------------------------------------------------------------ crash blackout + revive
+
+var black: ColorRect
+var crash_lbl: Label
+var revive_box: VBoxContainer
+var _revive_fill: ColorRect
+var _revive_left := 0.0
+var _revive_len := 0.0
+var _revive_on := false
+var _black_tw: Tween
+
+func _build_blackout() -> void:
+	black = ColorRect.new()
+	black.color = Color.BLACK
+	black.set_anchors_preset(Control.PRESET_FULL_RECT)
+	black.mouse_filter = Control.MOUSE_FILTER_STOP
+	black.visible = false
+	root.add_child(black)
+	crash_lbl = Label.new()
+	crash_lbl.text = "CRASHED"
+	crash_lbl.add_theme_font_override("font", preload("res://assets/fonts/InterDisplay-BlackItalic.otf"))
+	crash_lbl.add_theme_font_size_override("font_size", 120)
+	crash_lbl.add_theme_color_override("font_color", Color.WHITE)
+	crash_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	crash_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	crash_lbl.set_anchors_preset(Control.PRESET_FULL_RECT)
+	crash_lbl.offset_bottom = -230.0
+	crash_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	black.add_child(crash_lbl)
+	revive_box = VBoxContainer.new()
+	revive_box.set_anchors_preset(Control.PRESET_FULL_RECT)
+	revive_box.offset_top = 330.0
+	revive_box.alignment = BoxContainer.ALIGNMENT_BEGIN
+	revive_box.add_theme_constant_override("separation", 16)
+	revive_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	black.add_child(revive_box)
+
+## The crash: the screen cuts straight to black, then "CRASHED" slams in.
+func crash_blackout() -> void:
+	_touches.clear()
+	retry_btn.visible = false
+	if _black_tw:
+		_black_tw.kill()
+	black.visible = true
+	black.modulate.a = 1.0
+	crash_lbl.visible = false
+	revive_box.visible = false
+	_revive_on = false
+	await get_tree().create_timer(0.32, true, false, true).timeout
+	if not black.visible:
+		return
+	crash_lbl.visible = true
+	crash_lbl.pivot_offset = crash_lbl.size * 0.5
+	crash_lbl.scale = Vector2(1.7, 1.7)
+	crash_lbl.modulate = Color(1, 0.25, 0.2, 0.0)
+	var tw := create_tween().set_parallel()
+	tw.tween_property(crash_lbl, "scale", Vector2.ONE, 0.22).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
+	tw.tween_property(crash_lbl, "modulate", Color(1, 1, 1, 1), 0.3)
+	# Impact shake of the title as it lands.
+	var tw2 := create_tween()
+	tw2.tween_interval(0.2)
+	for k in 5:
+		var off := Vector2(randf_range(-1, 1), randf_range(-1, 1)) * 14.0 * (1.0 - k / 5.0)
+		tw2.tween_property(crash_lbl, "position", off, 0.035)
+	tw2.tween_property(crash_lbl, "position", Vector2.ZERO, 0.04)
+
+## Offer a revive under the title: watch an ad (if `ad_ok`) or pay `gem_cost` gems (-1 = not
+## offered). Declines by itself after `seconds`.
+func show_revive_offer(gem_cost: int, ad_ok: bool, seconds: float) -> void:
+	for c in revive_box.get_children():
+		c.queue_free()
+	revive_box.visible = true
+	var q := _label("CONTINUE?", 34, Color(1, 1, 1, 0.92))
+	q.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	revive_box.add_child(q)
+	# Countdown bar.
+	var bar_c := CenterContainer.new()
+	bar_c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	revive_box.add_child(bar_c)
+	var bar := ColorRect.new()
+	bar.color = Color(1, 1, 1, 0.12)
+	bar.custom_minimum_size = Vector2(420, 8)
+	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bar_c.add_child(bar)
+	_revive_fill = ColorRect.new()
+	_revive_fill.color = Color(1.0, 0.75, 0.2)
+	_revive_fill.size = Vector2(420, 8)
+	_revive_fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bar.add_child(_revive_fill)
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 22)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	revive_box.add_child(row)
+	if ad_ok:
+		var b := _icon_btn(row, "play", "WATCH AD", "free revive", Color(0.13, 0.62, 0.32))
+		b.pressed.connect(func():
+			_revive_on = false
+			world.revive_with_ad())
+	if gem_cost >= 0:
+		var enough := Game.gems >= gem_cost
+		var b := _icon_btn(row, "gem", "REVIVE  %d" % gem_cost, "you have %d" % Game.gems, Color(0.12, 0.42, 0.85))
+		b.disabled = not enough
+		if not enough:
+			b.modulate.a = 0.45
+		b.pressed.connect(func():
+			_revive_on = false
+			world.revive_with_gems())
+	var no := Button.new()
+	no.text = "No thanks"
+	no.flat = true
+	no.focus_mode = Control.FOCUS_NONE
+	no.add_theme_font_size_override("font_size", 24)
+	no.add_theme_color_override("font_color", Color(1, 1, 1, 0.55))
+	no.add_theme_color_override("font_hover_color", Color(1, 1, 1, 0.8))
+	no.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	no.pressed.connect(func():
+		_revive_on = false
+		world.decline_revive())
+	revive_box.add_child(no)
+	revive_box.modulate.a = 0.0
+	create_tween().tween_property(revive_box, "modulate:a", 1.0, 0.25)
+	_revive_len = seconds
+	_revive_left = seconds
+	_revive_on = true
+
+func _icon_btn(parent: Control, icon: String, text: String, sub: String, bg: Color) -> Button:
+	var b := Button.new()
+	b.custom_minimum_size = Vector2(300, 96)
+	b.focus_mode = Control.FOCUS_NONE
+	_style_button(b, bg)
+	parent.add_child(b)
+	var h := HBoxContainer.new()
+	h.set_anchors_preset(Control.PRESET_FULL_RECT)
+	h.alignment = BoxContainer.ALIGNMENT_CENTER
+	h.add_theme_constant_override("separation", 14)
+	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_child(h)
+	var ic := MenuIcon.new()
+	ic.kind = icon
+	ic.custom_minimum_size = Vector2(40, 40)
+	ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	h.add_child(ic)
+	var v := VBoxContainer.new()
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
+	v.add_theme_constant_override("separation", -2)
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	h.add_child(v)
+	var t := _label(text, 30, Color.WHITE)
+	t.add_theme_font_override("font", preload("res://assets/fonts/InterDisplay-BlackItalic.otf"))
+	v.add_child(t)
+	v.add_child(_label(sub, 18, Color(1, 1, 1, 0.7)))
+	return b
+
+func _tick_revive(dt: float) -> void:
+	if not _revive_on:
+		return
+	_revive_left -= dt
+	if _revive_fill:
+		_revive_fill.size.x = 420.0 * clampf(_revive_left / maxf(_revive_len, 0.01), 0.0, 1.0)
+	if _revive_left <= 0.0:
+		_revive_on = false
+		world.decline_revive()
+
+## Revived: the black lifts and the ride carries on.
+func lift_blackout() -> void:
+	_revive_on = false
+	revive_box.visible = false
+	crash_lbl.visible = false
+	_touches.clear()
+	if _black_tw:
+		_black_tw.kill()
+	_black_tw = create_tween()
+	_black_tw.tween_property(black, "modulate:a", 0.0, 0.45).set_trans(Tween.TRANS_SINE)
+	_black_tw.tween_callback(func(): black.visible = false)
+
+## No revive: keep the black behind the results panel.
+func end_blackout_offer() -> void:
+	_revive_on = false
+	revive_box.visible = false
+
 # ------------------------------------------------------------------ panels
 
 func _modal(title: String) -> Array:
@@ -607,6 +790,8 @@ func _button(parent: Control, text: String, cb: Callable, primary: bool = false)
 
 func toggle_pause() -> void:
 	if over_panel and over_panel.visible:
+		return
+	if black and black.visible:
 		return
 	if pause_panel and pause_panel.visible:
 		pause_panel.queue_free()
@@ -693,7 +878,7 @@ func _preview_camera() -> void:
 	for i in 8:
 		world.rider.update_visuals(0.12)
 
-func show_game_over(score: int, distance: float, top: float, near: int, earned: int, is_best: bool) -> void:
+func show_game_over(score: int, distance: float, top: float, near: int, earned: int, is_best: bool, gems_won: int = 0) -> void:
 	if pause_panel:
 		pause_panel.queue_free()
 		pause_panel = null
@@ -710,7 +895,8 @@ func show_game_over(score: int, distance: float, top: float, near: int, earned: 
 	grid.add_theme_constant_override("v_separation", 4)
 	v.add_child(grid)
 	for row in [["Best", _fmt(Game.best_score(Game.mode))], ["Distance", "%.2f km" % (distance / 1000.0)],
-			["Top speed", "%d km/h" % int(top)], ["Near misses", str(near)], ["Cash earned", "$%d" % earned]]:
+			["Top speed", "%d km/h" % int(top)], ["Near misses", str(near)], ["Cash earned", "$%d" % earned],
+			["Gems earned", "+%d  (%d)" % [gems_won, Game.gems]]]:
 		var a := _label(row[0], 24, Color(0.75, 0.78, 0.85))
 		var b := _label(row[1], 24, Color.WHITE)
 		b.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT

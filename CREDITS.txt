@@ -1,0 +1,11 @@
+Sport bike (Velox R10) - 3D model by Hari (sketchfab.com/Hari31), Sketchfab Standard License. Modified: markings removed, reduced for mobile.
+
+City buildings - based on "Cyberpunk City" (skfb.ly/pxSX9) and "city" (skfb.ly/pH6zM) by golukumar, Creative Commons Attribution 4.0 (creativecommons.org/licenses/by/4.0/). Modified: split into buildings, rescaled, reduced, signage and advertising replaced.
+
+Skies, rocks, plants and ground textures - Poly Haven (polyhaven.com), CC0.
+
+Engine sound recordings - "S1000R Black Widow Exhaust Road Test" by Joe.L85 and "Large backfiring motorbike passes by." by mudflea2 (freesound.org), CC0.
+
+Fonts - Inter by Rasmus Andersson, SIL Open Font License 1.1.
+
+Second bike (Kestrel 600), rider and traffic car models - supplied by the developer.
