@@ -12,6 +12,7 @@ import numpy as np
 
 R1 = "assets/bike/textures/"
 ZX = "assets/bikes/zx6r/tex/"
+RIDER = "assets/rider2/"
 
 
 def fill(img, mask, sigma=6.0, src=None):
@@ -180,6 +181,44 @@ def clear_alpha(img, box):
     return out
 
 
+def on_light(img, box, thr=150, red=25, px=2, sigma=5.0, pad=24):
+    """Logo printed on a light panel: mask = dark or red pixels in box; refill from the panel's
+    light pixels around it."""
+    x0, y0, x1, y1 = box
+    c = img[:, :, :3].astype(int)
+    lum = c.mean(axis=2)
+    redness = c[:, :, 2] - np.maximum(c[:, :, 0], c[:, :, 1])
+    m = box_mask(img.shape, box) & ((lum < thr) | (redness > red))
+    m = grow(m, px) & box_mask(img.shape, box)
+    src = box_mask(img.shape, (x0 - pad, y0 - 4, x1 + pad, y1 + 4)) & (lum >= thr) & (redness <= red) & ~m
+    return fill(img, m, sigma, src)
+
+
+def on_knit(img, box, thr=150, red=25, px=2):
+    """Logo on a horizontally striped knit band: mask dark/red pixels in box, then copy each masked
+    pixel from the same row further out (left half from the left, right half from the right), so
+    the knit stripes carry straight through."""
+    x0, y0, x1, y1 = box
+    c = img[:, :, :3].astype(int)
+    lum = c.mean(axis=2)
+    redness = c[:, :, 2] - np.maximum(c[:, :, 0], c[:, :, 1])
+    m = box_mask(img.shape, box) & ((lum < thr) | (redness > red))
+    m = grow(m, px) & box_mask(img.shape, box)
+    out = img.copy()
+    for y in range(y0, y1):
+        xs = np.nonzero(m[y])[0]
+        if xs.size == 0:
+            continue
+        # The clean knit pixels of this row near the logo, tiled across the masked run.
+        cand = [x for x in range(x0 - 20, x1 + 20) if 0 <= x < img.shape[1] and not m[y, x]
+                and lum[y, x] >= thr and redness[y, x] <= red]
+        if len(cand) < 8:
+            continue
+        for k, x in enumerate(xs):
+            out[y, x] = img[y, cand[(k * 7) % len(cand)]]
+    return out
+
+
 def fix(path, *ops):
     img = cv2.imread(path, cv2.IMREAD_UNCHANGED)
     for op in ops:
@@ -193,7 +232,7 @@ if __name__ == "__main__":
     # Always work from the untouched originals when given: python3 tools/debrand_textures.py ORIG_DIR
     if len(sys.argv) > 1:
         for f in os.listdir(sys.argv[1]):
-            dst = (ZX if f.startswith("Decal_") else R1) + f
+            dst = (ZX if f.startswith("Decal_") else RIDER if f.startswith("Biker_") else R1) + f
             shutil.copy(os.path.join(sys.argv[1], f), dst)
     fix(R1 + "Main_Decals_baseColor.png",
         lambda i: unlike(i, (318, 46, 432, 92), (300, 70), 60, 3, 8),           # "YAMAHA" on the nose
@@ -229,3 +268,5 @@ if __name__ == "__main__":
         lambda i: clear_alpha(i, (255, 625, 360, 980)),                 # name, lower fairing
         lambda i: emboss(i, (978, 684, 1016, 722), 14),                 # maker's mark on the speedo face
     )
+    # Rider suit: the star-and-wings emblem on the chest band (colours are set in the suit shader).
+    fix(RIDER + "Biker_1443_T_CC_BIKER_C.png", lambda i: on_knit(i, (1746, 1288, 1938, 1332), px=3))

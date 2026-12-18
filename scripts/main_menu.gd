@@ -14,6 +14,7 @@ var gem_lbl: Label
 var garage_panel: Control
 var _upgrade_rows := {}
 var _paint_btns: Array[Button] = []
+var _suit_btns: Array[Button] = []
 var _browse := 0                  # bike shown in the garage (may not be owned yet)
 var _bike_name: Label
 var _bike_blurb: Label
@@ -665,6 +666,22 @@ func _about_text() -> String:
 			t += "\n[b]%s[/b]\n%s\n" % [k, String(lic[k]).replace("[", "[lb]")]
 	return t
 
+## Suit swatch: the colourway as a diagonal two-tone tile inside a rounded border (white when
+## selected).
+func b_style_border(b: Button, st: String, tex_box: StyleBoxTexture, on: bool) -> void:
+	var frame := StyleBoxFlat.new()
+	frame.draw_center = false
+	frame.set_corner_radius_all(12)
+	frame.border_color = Color.WHITE if on else Color(1, 1, 1, 0.15)
+	frame.set_border_width_all(4 if on else 2)
+	b.add_theme_stylebox_override(st, tex_box)
+	if b.get_child_count() == 0:
+		var p := Panel.new()
+		p.set_anchors_preset(Control.PRESET_FULL_RECT)
+		p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		b.add_child(p)
+	(b.get_child(0) as Panel).add_theme_stylebox_override("panel", frame)
+
 func _select_tab(i: int) -> void:
 	for k in _tab_pages.size():
 		_tab_pages[k].visible = k == i
@@ -863,6 +880,22 @@ func _build_garage(parent: Control) -> void:
 		b.pressed.connect(pick)
 		paints.add_child(b)
 		_paint_btns.append(b)
+	v.add_child(_text("RIDER SUIT", F_BTN, 15, Color(1, 1, 1, 0.55)))
+	var suits := HFlowContainer.new()
+	suits.add_theme_constant_override("h_separation", 8)
+	suits.add_theme_constant_override("v_separation", 8)
+	v.add_child(suits)
+	for i in Game.SUIT_COLORS.size():
+		var b := Button.new()
+		b.custom_minimum_size = Vector2(58, 48)
+		b.focus_mode = Control.FOCUS_NONE
+		b.tooltip_text = Game.SUIT_COLORS[i][0]
+		b.pressed.connect(func():
+			Game.suit_color = i
+			Game.save()
+			_refresh_garage())
+		suits.add_child(b)
+		_suit_btns.append(b)
 	v.add_child(_text("UPGRADES", F_BTN, 15, Color(1, 1, 1, 0.55)))
 	for kind in ["engine", "brakes", "handling"]:
 		var info: Array = Game.UPGRADE_INFO[kind]
@@ -952,6 +985,23 @@ func _refresh_garage() -> void:
 			sb.border_color = Color.WHITE if i == Game.bike_color else Color(1, 1, 1, 0.15)
 			sb.set_border_width_all(4 if i == Game.bike_color else 2)
 			b.add_theme_stylebox_override(st, sb)
+	for i in _suit_btns.size():
+		var sc: Array = Game.SUIT_COLORS[i]
+		for st in ["normal", "hover", "pressed"]:
+			var sb := StyleBoxTexture.new()
+			var g := Gradient.new()
+			g.set_color(0, sc[1])
+			g.set_color(1, sc[2])
+			g.set_offset(0, 0.62)
+			g.set_offset(1, 0.63)
+			var swt := GradientTexture2D.new()
+			swt.gradient = g
+			swt.width = 58
+			swt.height = 48
+			swt.fill_from = Vector2(0, 0)
+			swt.fill_to = Vector2(1, 1)
+			sb.texture = swt
+			b_style_border(_suit_btns[i], st, sb, i == Game.suit_color)
 	for kind in _upgrade_rows:
 		var lvl := Game.upgrade_level(kind)
 		var pips: Label = _upgrade_rows[kind][0]

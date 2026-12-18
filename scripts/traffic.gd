@@ -45,8 +45,25 @@ class Car:
 	var wheel_r := 0.3
 	var pack_idx := -1
 	var wheel_angle := 0.0
-	var tail_lamps: Array[MeshInstance3D] = []
-	var blinkers := {}             # -1 / +1 -> [MeshInstance3D]
+	var body_mi: MeshInstance3D    # lamps are lit through its instance uniforms
+	var body_base := Transform3D.IDENTITY
+	var lamp_state := Vector3(-1, -1, -1)   # tail, head, blink last sent to the shader
+	# driver model (IDM) and motion
+	var acc := 0.0
+	var headway := 1.5             # desired time gap (s)
+	var a_max := 1.6               # comfortable acceleration (m/s^2)
+	var b_comf := 2.4              # comfortable braking (m/s^2)
+	var lc_from := 0.0             # lane change: smooth S-curve from lc_from to target_d
+	var lc_t := -1.0
+	var lc_dur := 3.5
+	var lat_v := 0.0               # lateral speed along d (m/s)
+	var lat_a := 0.0
+	var wander := 0.0              # in-lane drift phase
+	var wander_rate := 0.1
+	var pitch := 0.0
+	var pitch_v := 0.0
+	var roll := 0.0
+	var roll_v := 0.0
 
 var road: Road
 var cars: Array[Car] = []
@@ -163,6 +180,7 @@ func _spawn(kind: String, s: float, d: float, dir: int, player_s: float = 0.0) -
 	c.cruise = base
 	c.speed = base
 	c.lc_timer = rng.randf_range(3.0, 12.0)
+	_init_driver(c)
 	c.node = Node3D.new()
 	c.mesh = MeshInstance3D.new()
 	c.mesh.mesh = spec["mesh"]
@@ -187,11 +205,6 @@ func _spawn(kind: String, s: float, d: float, dir: int, player_s: float = 0.0) -
 	return c
 
 # --- supplied photo-textured cars ---
-static var _lamp_quad: QuadMesh
-static var _blink_quad: QuadMesh
-var _mat_tail_dim: StandardMaterial3D
-var _mat_tail_on: StandardMaterial3D
-var _mat_amber: StandardMaterial3D
 
 ## Despawned photo cars are kept (out of the tree) and reused, so a spawn never has to instance a
 ## car scene and build its lamps mid-ride. Pool per model; a handful of each at most.
@@ -223,26 +236,20 @@ func _exit_tree() -> void:
 			c.node.free()
 	_pool.clear()
 
-func _lamp_mat(col: Color, energy: float) -> StandardMaterial3D:
-	var m := StandardMaterial3D.new()
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	m.albedo_color = col
-	m.emission_enabled = true
-	m.emission = col
-	m.emission_energy_multiplier = energy
-	return m
+## Each driver gets their own following distance, pace and lane-change style.
+func _init_driver(c: Car) -> void:
+	c.headway = rng.randf_range(1.1, 2.0)
+	c.a_max = rng.randf_range(1.2, 2.1)
+	c.b_comf = rng.randf_range(2.0, 3.2)
+	c.lc_dur = rng.randf_range(3.0, 4.6)
+	c.wander = rng.randf() * TAU
+	c.wander_rate = rng.randf_range(0.06, 0.14)
+	c.acc = 0.0
+	c.lc_t = -1.0
+	c.lat_v = 0.0
+	c.lat_a = 0.0
 
 func _spawn_pack(idx: int, s: float, d: float, dir: int) -> Car:
-	if _lamp_quad == null:
-		_lamp_quad = QuadMesh.new()
-		_lamp_quad.size = Vector2(0.26, 0.09)
-		_blink_quad = QuadMesh.new()
-		_blink_quad.size = Vector2(0.1, 0.07)
-	# Tail lamps: dim red normally (brighter with lights on), bright when braking.
-	if _mat_tail_dim == null:
-		_mat_tail_dim = _lamp_mat(Color(0.55, 0.03, 0.02), 1.6 if lights_on else 0.4)
-		_mat_tail_on = _lamp_mat(Color(1.0, 0.06, 0.03), 5.0)
-		_mat_amber = _lamp_mat(Color(1.0, 0.55, 0.05), 4.0)
 	var t: Dictionary = CarPack.template(idx)
 	var pooled: Array = _pool.get(idx, [])
 	if not pooled.is_empty():
@@ -262,6 +269,7 @@ func _spawn_pack(idx: int, s: float, d: float, dir: int) -> Car:
 	c.cruise = rng.randf_range(19.0, 28.0) * lane_factor
 	c.speed = c.cruise
 	c.lc_timer = rng.randf_range(3.0, 12.0)
+	_init_driver(c)
 	c.node = Node3D.new()
 	var body := CarPack.instance(idx)
 	c.node.add_child(body)
@@ -269,31 +277,8 @@ func _spawn_pack(idx: int, s: float, d: float, dir: int) -> Car:
 		c.wheels.append(body.get_node(wn))
 	for m in body.find_children("*", "MeshInstance3D", true, false):
 		(m as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-	var h: float = t["height"]
-	var rz: float = t["rear_z"]
-	var fz: float = t["front_z"]
-	var hx := c.width * 0.5 - 0.2
-	for side: float in [-1.0, 1.0]:
-		var lamp := MeshInstance3D.new()
-		lamp.mesh = _lamp_quad
-		lamp.material_override = _mat_tail_dim
-		lamp.position = Vector3(side * hx, h * 0.66, rz + 0.01)
-		lamp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		c.node.add_child(lamp)
-		c.tail_lamps.append(lamp)
-		# Indicators: small amber lamps at the front and rear corners of each side.
-		var list: Array = []
-		for z_end in [[rz + 0.012, 0.0], [fz - 0.012, PI]]:
-			var b := MeshInstance3D.new()
-			b.mesh = _blink_quad
-			b.material_override = _mat_amber
-			b.position = Vector3(side * (c.width * 0.5 - 0.06), h * (0.62 if z_end[1] == 0.0 else 0.5), z_end[0])
-			b.rotation.y = z_end[1]
-			b.visible = false
-			b.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			c.node.add_child(b)
-			list.append(b)
-		c.blinkers[int(side)] = list
+	c.body_mi = body.get_node("Body")
+	c.body_base = c.body_mi.transform
 	if lights_on:
 		_add_light_flares(c, "car")
 	add_child(c.node)
@@ -305,7 +290,7 @@ func _spawn_pack(idx: int, s: float, d: float, dir: int) -> Car:
 func _reuse(old: Car, s: float, d: float, dir: int) -> Car:
 	var c := Car.new()
 	for f in ["node", "mesh", "kind", "pack", "pack_idx", "length", "width", "wheel_r", "wheels",
-			"tail_lamps", "blinkers", "tail_flares", "tail_surface", "glow"]:
+			"body_mi", "body_base", "tail_flares", "tail_surface", "glow"]:
 		c.set(f, old.get(f))
 	c.s = s
 	c.d = d
@@ -315,13 +300,10 @@ func _reuse(old: Car, s: float, d: float, dir: int) -> Car:
 	c.cruise = rng.randf_range(19.0, 28.0) * lane_factor
 	c.speed = c.cruise
 	c.lc_timer = rng.randf_range(3.0, 12.0)
-	for l in c.tail_lamps:
-		l.material_override = _mat_tail_dim
+	_init_driver(c)
+	c.body_mi.transform = c.body_base
 	for f in c.tail_flares:
 		f.material_override = _flare_tail
-	for side in c.blinkers:
-		for b in c.blinkers[side]:
-			b.visible = false
 	add_child(c.node)
 	cars.append(c)
 	_place(c)
@@ -343,6 +325,28 @@ func _add_light_flares(c: Car, kind: String) -> void:
 		_flare_head = _flare_mat(Color(1.0, 0.94, 0.84), 1.5, 0.32, 0.1)
 		_flare_tail = _flare_mat(Color(1.0, 0.1, 0.05), 0.9, 0.2, 0.08)
 		_flare_brake = _flare_mat(Color(1.0, 0.08, 0.04), 1.8, 0.3, 0.12)
+	if c.pack:
+		var lp := CarPack.lamps(c.pack_idx)
+		var ok := true
+		for k in ["head", "tail"]:
+			var l = lp.get(k, [])
+			ok = ok and l.size() == 2 and l[0] != null and l[1] != null
+		if ok:
+			for side in 2:
+				for k in ["head", "tail"]:
+					var e: Dictionary = lp[k][side]
+					var pos := Vector3(e["pos"][0], e["pos"][1], e["pos"][2])
+					var n := Vector3(e["normal"][0], e["normal"][1], e["normal"][2])
+					var f := MeshInstance3D.new()
+					f.mesh = _flare_quad
+					f.material_override = _flare_head if k == "head" else _flare_tail
+					# A hair off the lens, along its normal: the glow sits on the lamp, not in the air.
+					f.position = pos + n * 0.03
+					f.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+					c.node.add_child(f)
+					if k == "tail":
+						c.tail_flares.append(f)
+			return
 	var truck := kind == "truck"
 	var hx := c.width * 0.5 - (0.35 if truck else 0.28)
 	var hy := 0.85 if truck else 0.7
@@ -404,12 +408,23 @@ func _drive(c: Car, dt: float, player_s: float, player_d: float, player_v: float
 	var gap: float = lg[0]
 	var lv: float = lg[1]
 	var safe := 6.0 + c.speed * 1.1
-	var target_v := c.cruise
-	if gap < safe:
-		target_v = minf(c.cruise, lv - (safe - gap) * 0.25)
-	var acc := clampf((target_v - c.speed) * 1.2, -7.0, 2.2)
-	c.braking = acc < -1.0
-	c.speed = maxf(0.0, c.speed + acc * dt)
+	# Intelligent Driver Model: eases up to cruise speed, keeps a personal time gap to the car
+	# ahead and brakes progressively (hard only when someone cuts in close).
+	var v := c.speed
+	var free_term := pow(v / maxf(c.cruise, 1.0), 4.0)
+	var inter := 0.0
+	if gap < 200.0:
+		var s_star := 2.5 + v * c.headway + v * (v - lv) / (2.0 * sqrt(c.a_max * c.b_comf))
+		inter = pow(maxf(s_star, 0.0) / maxf(gap, 0.3), 2.0)
+	var want := clampf(c.a_max * (1.0 - free_term - inter), -8.0, c.a_max)
+	# Pedal changes take time (limited jerk); emergency braking comes on faster.
+	var jerk := 14.0 if want < c.acc - 2.0 else 4.0
+	c.acc = move_toward(c.acc, want, jerk * dt)
+	if c.braking:
+		c.braking = c.acc < -0.35
+	else:
+		c.braking = c.acc < -0.9
+	c.speed = maxf(0.0, c.speed + c.acc * dt)
 	c.s += c.speed * c.dir * dt
 	if c.pack:
 		c.wheel_angle = fmod(c.wheel_angle - c.speed * dt / maxf(c.wheel_r, 0.1), TAU)
@@ -417,7 +432,7 @@ func _drive(c: Car, dt: float, player_s: float, player_d: float, player_v: float
 			w.rotation.x = c.wheel_angle
 	# --- lane changes ---
 	c.lc_timer -= dt
-	if c.lc_timer <= 0.0 and absf(c.target_d - c.d) < 0.05:
+	if c.lc_timer <= 0.0 and c.lc_t < 0.0 and absf(c.target_d - c.d) < 0.05:
 		c.lc_timer = rng.randf_range(4.0, 14.0)
 		var lanes := lanes_for(c.dir)
 		var options := []
@@ -431,13 +446,39 @@ func _drive(c: Car, dt: float, player_s: float, player_d: float, player_v: float
 				c.target_d = nd
 				c.blink = 1 if (nd - c.d) * c.dir > 0 else -1
 				c.blink_t = 1.3
+	var prev_lat_v := c.lat_v
 	if c.blink_t > 0.0:
 		c.blink_t -= dt
-	elif absf(c.target_d - c.d) > 0.01:
-		c.d = move_toward(c.d, c.target_d, 1.25 * dt)
-		if absf(c.target_d - c.d) <= 0.01:
+		if c.blink_t <= 0.0:
+			c.lc_from = c.d
+			c.lc_t = 0.0
+	elif c.lc_t >= 0.0 or absf(c.target_d - c.d) > 0.01:
+		if c.lc_t < 0.0:   # target moved without a signal (e.g. spawn tweaks): start a curve now
+			c.lc_from = c.d
+			c.lc_t = 0.0
+		# Smooth S-curve across: gentle steer in, fastest mid-way, ease out into the new lane.
+		c.lc_t += dt / c.lc_dur
+		var u := minf(c.lc_t, 1.0)
+		var span := c.target_d - c.lc_from
+		c.d = c.lc_from + span * (0.5 - 0.5 * cos(PI * u))
+		c.lat_v = span * 0.5 * PI * sin(PI * u) / c.lc_dur
+		if c.lc_t >= 1.0:
 			c.d = c.target_d
+			c.lat_v = 0.0
+			c.lc_t = -1.0
 			c.blink = 0
+	else:
+		c.lat_v = 0.0
+	c.lat_a = (c.lat_v - prev_lat_v) / maxf(dt, 0.001)
+	# Body motion: a sprung body dips under braking, squats a touch on the throttle and leans
+	# out of a lane change, with a little overshoot.
+	var pitch_goal := clampf(c.acc, -8.0, 3.0) * 0.0045
+	var roll_goal := clampf(c.lat_a * c.dir, -3.0, 3.0) * 0.012
+	c.pitch_v += ((pitch_goal - c.pitch) * 55.0 - c.pitch_v * 9.0) * dt
+	c.pitch += c.pitch_v * dt
+	c.roll_v += ((roll_goal - c.roll) * 45.0 - c.roll_v * 8.0) * dt
+	c.roll += c.roll_v * dt
+	c.wander += dt * c.wander_rate * TAU
 	if c.horn_cd > 0.0:
 		c.horn_cd -= dt
 	elif player_v > 8.0:
@@ -454,26 +495,31 @@ func _drive(c: Car, dt: float, player_s: float, player_d: float, player_v: float
 	_place(c)
 
 func _place(c: Car) -> void:
-	var t := road.xform(c.s, c.d)
-	var yaw := 0.0
-	if c.blink_t <= 0.0 and absf(c.target_d - c.d) > 0.01:
-		yaw = -signf(c.target_d - c.d) * 0.06 * c.dir
+	# A slow drift within the lane (nobody holds a perfect line), visual only.
+	var drift := sin(c.wander) * 0.09 if c.lc_t < 0.0 else 0.0
+	var t := road.xform(c.s, c.d + drift)
+	# Heading follows the actual path: sideways speed against forward speed.
+	var yaw := -atan2(c.lat_v * c.dir, maxf(c.speed, 4.0))
 	if c.dir < 0:
 		yaw += PI
 	t.basis = t.basis * Basis(Vector3.UP, yaw)
 	c.node.transform = t
 	if c.pack:
+		# Pitch/roll the body shell about its centre of mass; the wheels stay on the road.
+		var piv := Vector3(0, 0.55, 0)
+		var tilt := Transform3D(Basis.from_euler(Vector3(c.pitch, 0.0, c.roll)), Vector3.ZERO)
+		c.body_mi.transform = Transform3D(Basis(), piv) * tilt * Transform3D(Basis(), -piv) * c.body_base
+		var tail := (1.0 if c.braking else (0.3 if lights_on else 0.0))
+		var st := Vector3(tail, 1.0 if lights_on else 0.0, float(c.blink))
+		if st != c.lamp_state:
+			c.lamp_state = st
+			c.body_mi.set_instance_shader_parameter("tail_level", st.x)
+			c.body_mi.set_instance_shader_parameter("head_level", st.y)
+			c.body_mi.set_instance_shader_parameter("blink", st.z)
 		if c.braking != c.braking_shown:
 			c.braking_shown = c.braking
-			for l in c.tail_lamps:
-				l.material_override = _mat_tail_on if c.braking else _mat_tail_dim
 			for f in c.tail_flares:
 				f.material_override = _flare_brake if c.braking else _flare_tail
-		var on := c.blink != 0 and fmod(Time.get_ticks_msec() / 1000.0, 0.7) < 0.35
-		for side in c.blinkers:
-			var lit: bool = on and int(side) == c.blink
-			for b in c.blinkers[side]:
-				b.visible = lit
 		return
 	var tail_mat := CarFactory.mat_tail_brake if c.braking else CarFactory.mat_tail
 	c.mesh.set_surface_override_material(c.tail_surface, tail_mat)

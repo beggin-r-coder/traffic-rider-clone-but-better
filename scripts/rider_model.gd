@@ -54,6 +54,7 @@ const PROFILES := {
 }
 
 const SUIT_SHADER := preload("res://shaders/rider_suit.gdshader")
+const SUIT_FP_SHADER := preload("res://shaders/rider_suit_fp.gdshader")
 const GRIP_RADIUS := 0.02                          # grip rubber + glove
 
 var def: Dictionary = {}       # BikeDefs entry (contact points); defaults to the selected bike
@@ -150,6 +151,7 @@ func _ready() -> void:
 		mi.layers = BikeVisual.BIKE_LAYER
 		if mi.name in prof["head_meshes"]:
 			head_meshes.append(mi)
+	apply_suit(Game.suit_color)
 	var n := skel.get_bone_count()
 	_rest_local.resize(n)
 	_g.resize(n)
@@ -197,6 +199,7 @@ func _smooth_mesh(mi: MeshInstance3D) -> void:
 			var sm := ShaderMaterial.new()
 			sm.shader = SUIT_SHADER
 			sm.set_shader_parameter("albedo_tex", src.albedo_texture)
+			_suit_mats.append(sm)
 			mi.set_surface_override_material(si, sm)
 			continue
 		var m := StandardMaterial3D.new()
@@ -291,10 +294,25 @@ var bars_xf := Transform3D.IDENTITY    # handlebar steering transform (bike lean
 ## Cockpit camera position (bike leaning frame), set by Rider each frame.
 var fp_cam_local := Vector3(0, 1.3, 0.35)
 
+var _suit_mats: Array[ShaderMaterial] = []
+
+## Apply the player's suit colours (Game.SUIT_COLORS) to every rider material.
+func apply_suit(idx: int) -> void:
+	var sc: Array = Game.SUIT_COLORS[clampi(idx, 0, Game.SUIT_COLORS.size() - 1)]
+	for sm in _suit_mats:
+		sm.set_shader_parameter("suit_main", sc[1])
+		sm.set_shader_parameter("suit_accent", sc[2])
+		sm.set_shader_parameter("glove_main", sc[3])
+		sm.set_shader_parameter("glove_accent", sc[4])
+
+## First person: rider geometry closer than this to the camera is dithered away (m).
+const FP_NEAR_FADE := 0.30
+
 func set_first_person(fp: bool) -> void:
 	first_person = fp
 	if fp and _fp_arms.is_empty():
 		_build_fp_arms()
+		apply_suit(Game.suit_color)
 	for mi in meshes:
 		mi.visible = not fp
 	for a in _fp_arms:
@@ -391,8 +409,15 @@ func _build_fp_arms() -> void:
 			out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {}, fmt)
 			var m: Material = mi.mesh.surface_get_material(si)
 			if m is BaseMaterial3D:
-				m = m.duplicate()
-				(m as BaseMaterial3D).cull_mode = BaseMaterial3D.CULL_DISABLED   # sleeve lining shows, not a hole
+				# Same suit finish as the body, plus a near-camera fade: the stretched sleeve behind
+				# the elbow must never sweep across the lens when the arms move in a lean (it showed
+				# as a big red/grey shape in the corner of the screen).
+				var sm := ShaderMaterial.new()
+				sm.shader = SUIT_FP_SHADER
+				sm.set_shader_parameter("albedo_tex", (m as BaseMaterial3D).albedo_texture)
+				sm.set_shader_parameter("near_fade", FP_NEAR_FADE)
+				_suit_mats.append(sm)
+				m = sm
 			out.surface_set_material(out.get_surface_count() - 1, m)
 		if out.get_surface_count() == 0:
 			continue
@@ -1069,23 +1094,37 @@ func _pose_arm(side: float) -> void:
 	# frame to frame: the elbow snapped by 5-7 cm.)
 	var need := 0.0
 	if not _grid.is_empty():
-		if _arm_clearance(arm, fore, hand) < 0.0:
-			var lo := 0.0
-			var hi := 1.6
-			for it in 7:
-				var mid_v := (lo + hi) * 0.5
-				_two_bone(arm, fore, hand, wrist_target, _elbow_pole(pole, out, mid_v))
-				if _arm_clearance(arm, fore, hand) < 0.004:
-					lo = mid_v
-				else:
-					hi = mid_v
-			need = hi
+		var c0 := _arm_clearance(arm, fore, hand)
+		if c0 < 0.0:
+			_two_bone(arm, fore, hand, wrist_target, _elbow_pole(pole, out, 1.6))
+			if _arm_clearance(arm, fore, hand) >= 0.004:
+				var lo := 0.0
+				var hi := 1.6
+				for it in 7:
+					var mid_v := (lo + hi) * 0.5
+					_two_bone(arm, fore, hand, wrist_target, _elbow_pole(pole, out, mid_v))
+					if _arm_clearance(arm, fore, hand) < 0.004:
+						lo = mid_v
+					else:
+						hi = mid_v
+				need = hi
+			else:
+				# No swing clears it (outside arm stretched across the tank in a deep lean): don't
+				# fling the elbow to the limit for nothing, take whichever amount clips least.
+				var bc := c0
+				for v_try: float in [0.4, 0.8, 1.2, 1.6]:
+					_two_bone(arm, fore, hand, wrist_target, _elbow_pole(pole, out, v_try))
+					var c := _arm_clearance(arm, fore, hand)
+					if c > bc + 0.004:
+						bc = c
+						need = v_try
 	var eo: Vector2 = _elbow_out.get(side, Vector2.ZERO)
-	# Fast to push out (stay clear), slower to come back in (no flutter).
-	var w_e := 15.0 if need > eo.x else 6.0
+	# Quick to push out (stay clear), slower to come back in (no flutter).
+	var w_e := 9.0 if need > eo.x else 5.0
 	eo = _spring(eo.x, eo.y, need, w_e, 1.0, _frame_dt)
 	_elbow_out[side] = eo
 	_two_bone(arm, fore, hand, wrist_target, _elbow_pole(pole, out, maxf(eo.x, 0.0)))
+	_smooth_elbow(side, arm, fore, hand, wrist_target)
 	# Snap the wrist onto the target only by the solver's tiny residual: moving the hand any further
 	# would pull it off the end of the forearm and stretch the skin between them.
 	var resid := wrist_target - _g[hand].origin
@@ -1108,9 +1147,20 @@ func _pose_arm(side: float) -> void:
 	_rot(fore, fa, twist * 0.55, _g[fore].origin)
 	_rot(hand, fa, -twist * 0.55, _g[hand].origin)
 	var ua := (_g[fore].origin - _g[arm].origin).normalized()
-	_g[arm].basis = Basis(ua, twist * 0.25) * _g[arm].basis
-	# Nudge the hand so the middle knuckle sits exactly on its spot (bone lengths differ per finger).
-	_move(hand, knuckles - _knuckle(sd))
+	if Game.has_flag("elbowlog"):
+		var ax_l := (_g[hand].origin - _g[arm].origin).normalized()
+		var ev: Vector3 = _g[fore].origin - _g[arm].origin
+		ev = (ev - ax_l * ev.dot(ax_l)).normalized()
+		var ref := (Vector3.DOWN - ax_l * Vector3.DOWN.dot(ax_l)).normalized()
+		var ang := rad_to_deg(atan2(ref.cross(ev).dot(ax_l), ref.dot(ev)))
+		var prev: float = _elog.get(side, ang)
+		_elog[side] = ang
+		var sh: Vector3 = _g[arm].origin
+		var psh: Vector3 = _elog.get(side * 10.0, sh)
+		_elog[side * 10.0] = sh
+		if absf(angle_difference(deg_to_rad(ang), deg_to_rad(prev))) > deg_to_rad(float(Game.flag("elbowlog", "6"))):
+			print("[elbow] side=%d swing=%.1f deg (%.0f -> %.0f) shoulder_move=%.3f hang=%.2f upper=%.2f wout=%.2f need=%.2f eo=%.2f fb=%d" % [int(side), rad_to_deg(angle_difference(deg_to_rad(prev), deg_to_rad(ang))), prev, ang, (sh - psh).length(), _hang, _upper, w_out, need, eo.x, _elog_fb])
+
 
 	# --- fingers: each joint is aimed so the next one lands on a circle hugging the grip ---
 	var wrap_r := GRIP_RADIUS + 0.0095
@@ -1301,10 +1351,43 @@ func _knee_hinge(up_leg: int, leg: int, foot: int) -> void:
 		_g[b].basis = Basis(ax, ang) * _g[b].basis
 
 var last_twist := {1.0: 0.0, -1.0: 0.0}   # tools: hand-vs-forearm twist (rad) per side
+var _elog := {}
+var _elog_fb := 0
+var _elbow_s := {}             # side -> elbow position actually shown last frame (skeleton space)
 var _elbow_out := {}           # side -> (value, velocity): eased extra elbow swing for tank clearance
 var _knee_out := {}
 var _frame_dt := 1.0 / 60.0
 var _torso_lift := Vector2.ZERO
+
+## The elbow follows its solved position smoothly: a short time constant and a speed cap, so a
+## quick change of body position (flicking into a lean, the clearance push) swings it over a few
+## frames instead of snapping it 4-5 cm in one. The hand stays on the grip: only the elbow's place
+## on its circle around the shoulder-wrist line is eased. If easing would put the arm into the
+## bodywork, it moves straight to the clear pose.
+func _smooth_elbow(side: float, arm: int, fore: int, hand: int, wrist_target: Vector3) -> void:
+	var e_now: Vector3 = _g[fore].origin
+	if not _elbow_s.has(side) or _frame_dt <= 0.0 or frozen:
+		_elbow_s[side] = e_now
+		return
+	var es: Vector3 = _elbow_s[side]
+	var step := (e_now - es) * (1.0 - exp(-ELBOW_FOLLOW * _frame_dt))
+	step = step.limit_length(ELBOW_MAX_SPEED * _frame_dt)
+	var goal := es + step
+	if (goal - e_now).length() > 0.0005:
+		var clear_before := _arm_clearance(arm, fore, hand) if not _grid.is_empty() else 1.0
+		var s0: Vector3 = _g[arm].origin
+		var pole_e := goal - s0
+		var keep := _g.duplicate()
+		_two_bone(arm, fore, hand, wrist_target, pole_e)
+		# Only when the direct solve really is clear: in a deep hang-off the outside arm cannot fully
+		# clear the tank either way, and switching between the two then made the elbow jitter.
+		if clear_before >= 0.0 and _arm_clearance(arm, fore, hand) < -0.003:
+			_g = keep           # easing would clip into the tank: keep the clear solve
+			_elog_fb += 1
+	_elbow_s[side] = _g[fore].origin
+
+const ELBOW_FOLLOW := 12.0       # 1/s: ~80 ms to catch up
+const ELBOW_MAX_SPEED := 0.55    # m/s
 
 static func _elbow_pole(pole: Vector3, out: Vector3, amount: float) -> Vector3:
 	return (pole + out * 0.45 * amount + Vector3.UP * 0.12 * amount).normalized()

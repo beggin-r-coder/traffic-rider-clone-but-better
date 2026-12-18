@@ -149,6 +149,16 @@ const REVIVE_GEM_COSTS := [5, 10, 20]
 ## Revives a run may buy by watching a rewarded ad.
 const REVIVE_ADS_PER_RUN := 1
 var bike_color := 0
+var suit_color := 0                # index into SUIT_COLORS
+## Rider suit colourways: name, main panels, accents, glove leather, glove armour/stitching.
+const SUIT_COLORS := [
+	["Ice", Color(0.30, 0.62, 1.00), Color(0.98, 0.98, 1.00), Color(0.07, 0.08, 0.10), Color(0.30, 0.62, 1.00)],
+	["Volt", Color(0.78, 1.00, 0.12), Color(0.10, 0.10, 0.11), Color(0.08, 0.08, 0.08), Color(0.78, 1.00, 0.12)],
+	["Blaze", Color(1.00, 0.45, 0.08), Color(0.12, 0.12, 0.14), Color(0.09, 0.08, 0.08), Color(1.00, 0.45, 0.08)],
+	["Crimson", Color(0.90, 0.10, 0.12), Color(0.95, 0.95, 0.97), Color(0.08, 0.07, 0.07), Color(0.90, 0.10, 0.12)],
+	["Arctic", Color(0.95, 0.95, 0.97), Color(0.20, 0.22, 0.26), Color(0.10, 0.10, 0.11), Color(0.75, 0.76, 0.80)],
+	["Stealth", Color(0.28, 0.29, 0.32), Color(0.70, 0.72, 0.76), Color(0.06, 0.06, 0.07), Color(0.40, 0.41, 0.45)],
+]
 var bike := 0                      # index into BikeDefs.LIST
 var owned_bikes: Array = [0]
 var upgrades := {"engine": 0, "brakes": 0, "handling": 0}
@@ -218,6 +228,8 @@ func _ready() -> void:
 	if has_flag("bike"):
 		var bf := String(flag("bike", "0"))
 		bike = int(bf) if bf.is_valid_int() else maxi(0, ["r1", "zx6r"].find(bf))
+	if has_flag("suit"):
+		suit_color = int(flag("suit", "0"))
 	if has_flag("paint"):
 		bike_color = int(flag("paint", "0"))
 	if has_flag("chase-height"):
@@ -383,6 +395,7 @@ func save() -> void:
 	c.set_value("progress", "cash", cash)
 	c.set_value("progress", "gems", gems)
 	c.set_value("progress", "bike_color", bike_color)
+	c.set_value("progress", "suit_color", suit_color)
 	c.set_value("progress", "upgrades", upgrades)
 	c.set_value("progress", "bike", bike)
 	var ids: Array = []
@@ -442,6 +455,7 @@ func load_save() -> void:
 	cash = c.get_value("progress", "cash", 0)
 	gems = c.get_value("progress", "gems", gems)
 	bike_color = c.get_value("progress", "bike_color", 0)
+	suit_color = c.get_value("progress", "suit_color", 0)
 	bike = c.get_value("progress", "bike", 0)
 	owned_bikes = c.get_value("progress", "owned_bikes", [0])
 	# Saves store bikes by list position: map an older list (with the removed H2) onto the current one.

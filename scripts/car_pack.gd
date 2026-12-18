@@ -7,9 +7,11 @@ class_name CarPack
 const MODEL := "res://assets/traffic/traffic_cars.fbx"
 const SCALE := 6.8                 # model units -> metres (saloon ~4.7 m, hatchbacks ~4.3 m)
 const COUNT := 5
+const BODY_SHADER := preload("res://shaders/car_body.gdshader")
 
 static var _templates: Array = []
-static var _body_mats: Array[StandardMaterial3D] = []
+static var _body_mats: Array[ShaderMaterial] = []
+static var _lamps := {}
 static var _wheel_mat: StandardMaterial3D
 
 ## Template i: {"node": Node3D (body + "WheelF"/"WheelR" pivots), "length", "width", "height",
@@ -33,14 +35,12 @@ static func _build() -> void:
 		var body: MeshInstance3D = scene.find_child("Car_%d" % (k + 1), true, false)
 		var rear: MeshInstance3D = scene.find_child("arka_teker" + suffix, true, false)
 		var front: MeshInstance3D = scene.find_child("on_teker" + suffix, true, false)
-		var bm := StandardMaterial3D.new()
-		bm.albedo_texture = load("res://assets/traffic/car_%d.png" % (k + 1))
-		bm.roughness = 0.32
-		bm.metallic = 0.15
-		bm.metallic_specular = 0.6
-		bm.clearcoat_enabled = true
-		bm.clearcoat = 0.5
-		bm.clearcoat_roughness = 0.12
+		var bm := ShaderMaterial.new()
+		bm.shader = BODY_SHADER
+		bm.set_shader_parameter("albedo_tex", load("res://assets/traffic/car_%d.png" % (k + 1)))
+		var mask_path := "res://assets/traffic/car_%d_lamps.png" % (k + 1)
+		if ResourceLoader.exists(mask_path):
+			bm.set_shader_parameter("lamp_mask", load(mask_path))
 		_body_mats.append(bm)
 		# Model space: front at -X, wheels on the ground. Axle midpoint becomes the origin.
 		var fx: float = _center(front).x
@@ -58,6 +58,10 @@ static func _build() -> void:
 		b.transform = to_game * _xf(body)
 		b.material_override = bm
 		b.name = "Body"
+		bm.set_shader_parameter("to_car", Projection(b.transform))
+		var lt = lamps(k).get("tail", [])
+		if lt.size() == 2 and lt[1] != null:
+			bm.set_shader_parameter("blink_x", absf(float(lt[1]["pos"][0])) - 0.02)
 		root.add_child(b)
 		for w in [[front, "WheelF"], [rear, "WheelR"]]:
 			var wm: MeshInstance3D = w[0]
@@ -96,6 +100,15 @@ static func _xf(n: Node3D) -> Transform3D:
 static func _center(mi: MeshInstance3D) -> Vector3:
 	return _xf(mi) * mi.mesh.get_aabb().get_center()
 
+## Baked lamp data for car i (see scripts/tools/car_lamp_bake.gd): {"tail": [L, R], "head": [L, R]},
+## each {"pos": [x,y,z], "normal": [x,y,z], "size": [..]} in car space, or null.
+static func lamps(i: int) -> Dictionary:
+	if _lamps.is_empty() and FileAccess.file_exists("res://assets/traffic/car_lamps.json"):
+		var d = JSON.parse_string(FileAccess.get_file_as_string("res://assets/traffic/car_lamps.json"))
+		if d is Dictionary:
+			_lamps = d
+	return _lamps.get(str(i), {})
+
 ## New instance of car i (independent node tree).
 static func instance(i: int) -> Node3D:
 	return (template(i)["node"] as Node3D).duplicate()
@@ -106,6 +119,6 @@ static func set_wet(on: bool) -> void:
 	if not on:
 		return
 	for m in _body_mats:
-		m.roughness = 0.1
-		m.clearcoat = 1.0
-		m.clearcoat_roughness = 0.02
+		m.set_shader_parameter("rough", 0.1)
+		m.set_shader_parameter("coat", 1.0)
+		m.set_shader_parameter("coat_rough", 0.02)
