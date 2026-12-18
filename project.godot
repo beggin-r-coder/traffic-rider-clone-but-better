@@ -4,7 +4,7 @@ config_version=5
 [application]
 
 config/name="Throttle Rush"
-config/version="0.4.3"
+config/version="0.4.4"
 config/description="First-person motorcycle traffic racer for mobile."
 run/main_scene="res://scenes/main_menu.tscn"
 config/features=PackedStringArray("4.7", "Mobile")

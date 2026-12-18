@@ -306,7 +306,7 @@ func apply_suit(idx: int) -> void:
 		sm.set_shader_parameter("glove_accent", sc[4])
 
 ## First person: rider geometry closer than this to the camera is dithered away (m).
-const FP_NEAR_FADE := 0.30
+const FP_NEAR_FADE := 0.36
 
 func set_first_person(fp: bool) -> void:
 	first_person = fp

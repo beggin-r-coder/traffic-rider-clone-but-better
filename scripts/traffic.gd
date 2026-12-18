@@ -275,8 +275,6 @@ func _spawn_pack(idx: int, s: float, d: float, dir: int) -> Car:
 	c.node.add_child(body)
 	for wn in ["WheelF", "WheelR"]:
 		c.wheels.append(body.get_node(wn))
-	for m in body.find_children("*", "MeshInstance3D", true, false):
-		(m as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	c.body_mi = body.get_node("Body")
 	c.body_base = c.body_mi.transform
 	if lights_on:

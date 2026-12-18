@@ -75,6 +75,20 @@ static func _build() -> void:
 			m.transform = Transform3D(Basis(), -hub) * to_game * _xf(wm)
 			m.material_override = _wheel_mat
 			pivot.add_child(m)
+		# Shadow proxy: body + both wheels as one shadow-only mesh (a wheel's shadow doesn't change
+		# as it spins), so each car costs one draw call per shadow cascade instead of three.
+		var parts := [[body.mesh, b.transform]]
+		for w in [[front, "WheelF"], [rear, "WheelR"]]:
+			var piv: Node3D = root.get_node(w[1])
+			var wmi: MeshInstance3D = piv.get_child(0)
+			parts.append([wmi.mesh, piv.transform * wmi.transform])
+			wmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		b.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var sp := MeshInstance3D.new()
+		sp.name = "ShadowProxy"
+		sp.mesh = _merge_for_shadow(parts)
+		sp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+		root.add_child(sp)
 		var ab: AABB = to_game * _xf(body) * body.mesh.get_aabb()
 		_templates.append({
 			"node": root,
@@ -87,6 +101,38 @@ static func _build() -> void:
 			"front_z": ab.position.z,
 		})
 	scene.free()
+
+static func _merge_for_shadow(parts: Array) -> ArrayMesh:
+	var v := PackedVector3Array()
+	var n := PackedVector3Array()
+	var ix := PackedInt32Array()
+	for part in parts:
+		var mesh: Mesh = part[0]
+		var xf: Transform3D = part[1]
+		var nb := xf.basis.inverse().transposed()
+		for si in mesh.get_surface_count():
+			var arr := mesh.surface_get_arrays(si)
+			var sv: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+			var sn = arr[Mesh.ARRAY_NORMAL]
+			var si_idx = arr[Mesh.ARRAY_INDEX]
+			var base := v.size()
+			for i in sv.size():
+				v.append(xf * sv[i])
+				n.append((nb * sn[i]).normalized() if sn != null and i < sn.size() else Vector3.UP)
+			if si_idx != null and si_idx.size() > 0:
+				for i in si_idx.size():
+					ix.append(base + si_idx[i])
+			else:
+				for i in sv.size():
+					ix.append(base + i)
+	var arrs := []
+	arrs.resize(Mesh.ARRAY_MAX)
+	arrs[Mesh.ARRAY_VERTEX] = v
+	arrs[Mesh.ARRAY_NORMAL] = n
+	arrs[Mesh.ARRAY_INDEX] = ix
+	var am := ArrayMesh.new()
+	am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrs)
+	return am
 
 ## Transform of a node relative to the scene root (works outside the tree).
 static func _xf(n: Node3D) -> Transform3D:

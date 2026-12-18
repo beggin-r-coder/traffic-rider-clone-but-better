@@ -127,12 +127,12 @@ static func build_chunk(road: Road, s0: float, s1: float, rng: RandomNumberGener
 	var root := Node3D.new()
 	var sides: Array = opts.get("sides", [-1.0, 1.0])
 	var rows: Array = opts.get("rows", ROWS)
-	if not rows.is_empty():
-		root.add_child(_trees(road, s0, s1, rng, density, shadows, rows, sides))
-	if opts.get("undergrowth", true):
+	if not rows.is_empty() and not Game.has_flag("x_notrees"):
+		root.add_child(_trees(road, s0, s1, rng, density, shadows and not Game.has_flag("x_notreeshadow"), rows, sides))
+	if opts.get("undergrowth", true) and not Game.has_flag("x_noug"):
 		for n in _undergrowth(road, s0, s1, rng, density, sides):
 			root.add_child(n)
-	if opts.get("grass", true):
+	if opts.get("grass", true) and not Game.has_flag("x_nograss"):
 		root.add_child(_grass(road, s0, s1, rng, density, sides))
 	if opts.get("wall", true):
 		root.add_child(_wall(road, s0, s1))

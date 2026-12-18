@@ -65,6 +65,7 @@ func _ready() -> void:
 	_find_race_parts()
 	_rig_parts()
 	_trim_shadows()
+	_merge_shadow_casters()
 
 ## Parts whose shadow is always inside a bigger part's shadow (lamps, lenses, reflectors, decals,
 ## bolts, small brackets) stop casting one: a third fewer draw calls in the shadow pass and the
@@ -93,6 +94,116 @@ func _trim_shadows() -> void:
 			n += 1
 	if Game.has_flag("bikedump"):
 		print("[bike] shadow casting trimmed on %d parts" % n)
+
+## Shadow proxies: every rigid group of parts (frame, steering head, fork slider, each wheel,
+## swingarm) casts its shadow as ONE merged shadow-only mesh instead of part by part. The parts
+## themselves keep rendering exactly as before (they just stop casting), so the picture is
+## identical while each shadow cascade costs a handful of draw calls instead of ~35.
+func _merge_shadow_casters() -> void:
+	if Game.has_flag("noshadowproxy"):
+		return
+	var all: Array[MeshInstance3D] = []
+	_collect(lean_node, all)
+	var groups := {}   # group root -> Array[MeshInstance3D]
+	for mi in all:
+		if mi.mesh == null or mi.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_ON or not mi.visible:
+			continue
+		if mi.skin != null or not (mi.mesh is ArrayMesh) or (mi.mesh as ArrayMesh).get_blend_shape_count() > 0:
+			continue
+		if not _shadow_mergeable(mi):
+			continue
+		# Group under the nearest ancestor made at runtime (a rig pivot, or a model's root):
+		# imported nodes below it never move relative to it.
+		var root: Node = mi.get_parent()
+		var skip := false
+		while root != null and root != lean_node and root.owner != null:
+			root = root.get_parent()
+		var cur: Node = mi
+		while cur != null and cur != lean_node:
+			if cur.name == "RiderModel" or (cur is Node3D and not (cur as Node3D).visible):
+				skip = true
+			cur = cur.get_parent()
+		if skip or root == null:
+			continue
+		if not groups.has(root):
+			groups[root] = []
+		groups[root].append(mi)
+	var merged := 0
+	for root: Node3D in groups:
+		var list: Array = groups[root]
+		if list.size() < 2:
+			continue
+		var by_cull := {}   # double-sided parts keep double-sided shadows
+		for mi: MeshInstance3D in list:
+			var xf := _rel_xform_to(mi, root)
+			var nb := xf.basis.inverse().transposed()
+			for si in mi.mesh.get_surface_count():
+				var arr := mi.mesh.surface_get_arrays(si)
+				var v: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+				var nrm = arr[Mesh.ARRAY_NORMAL]
+				var idx = arr[Mesh.ARRAY_INDEX]
+				var two := _double_sided(mi.get_active_material(si))
+				if not by_cull.has(two):
+					by_cull[two] = [PackedVector3Array(), PackedVector3Array(), PackedInt32Array()]
+				var acc: Array = by_cull[two]
+				var base: int = (acc[0] as PackedVector3Array).size()
+				for i in v.size():
+					acc[0].append(xf * v[i])
+					acc[1].append((nb * nrm[i]).normalized() if nrm != null and i < nrm.size() else Vector3.UP)
+				if idx != null and idx.size() > 0:
+					for i in idx.size():
+						acc[2].append(base + idx[i])
+				else:
+					for i in v.size():
+						acc[2].append(base + i)
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			merged += 1
+		var am := ArrayMesh.new()
+		for two in by_cull:
+			var acc: Array = by_cull[two]
+			var arrs := []
+			arrs.resize(Mesh.ARRAY_MAX)
+			arrs[Mesh.ARRAY_VERTEX] = acc[0]
+			arrs[Mesh.ARRAY_NORMAL] = acc[1]
+			arrs[Mesh.ARRAY_INDEX] = acc[2]
+			am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrs)
+			var m := StandardMaterial3D.new()
+			m.cull_mode = BaseMaterial3D.CULL_DISABLED if two else BaseMaterial3D.CULL_BACK
+			am.surface_set_material(am.get_surface_count() - 1, m)
+		var proxy := MeshInstance3D.new()
+		proxy.name = "ShadowProxy"
+		proxy.mesh = am
+		proxy.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+		proxy.layers = BIKE_LAYER
+		root.add_child(proxy)
+	if Game.has_flag("bikedump"):
+		print("[bike] shadow proxies: %d parts merged into %d groups" % [merged, groups.size()])
+
+## Parts whose shadow can come from a plain merged mesh: opaque, no vertex animation in the shader.
+func _shadow_mergeable(mi: MeshInstance3D) -> bool:
+	for si in mi.mesh.get_surface_count():
+		var m := mi.get_active_material(si)
+		if m is BaseMaterial3D:
+			var bm := m as BaseMaterial3D
+			if bm.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED or bm.grow or bm.billboard_mode != BaseMaterial3D.BILLBOARD_DISABLED:
+				return false
+		elif m is ShaderMaterial:
+			var sh := (m as ShaderMaterial).shader
+			if sh == null:
+				return false
+			var code := sh.code
+			if code.contains("VERTEX +=") or code.contains("VERTEX =") or code.contains("VERTEX -=") or code.contains("ALPHA") or code.contains("discard"):
+				return false
+		elif m != null:
+			return false
+	return true
+
+func _double_sided(m: Material) -> bool:
+	if m is BaseMaterial3D:
+		return (m as BaseMaterial3D).cull_mode == BaseMaterial3D.CULL_DISABLED
+	if m is ShaderMaterial and (m as ShaderMaterial).shader:
+		return (m as ShaderMaterial).shader.code.contains("cull_disabled")
+	return false
 
 func _setup_model(model: Node3D) -> void:
 	var meshes: Array[MeshInstance3D] = []

@@ -549,6 +549,7 @@ func _prof_frame() -> void:
 # Dev: logs averaged render/CPU costs (draw calls, objects, triangles are device independent).
 var _pp := {"n": 0, "dc": 0.0, "obj": 0.0, "tri": 0.0, "cpu": 0.0, "max_dc": 0.0, "t": 0.0}
 var _pp_dumped := false
+var _tri_groups := {}
 func _perf_probe(delta: float) -> void:
 	_pp["t"] += delta
 	if _sim_time < 2.0:
@@ -575,6 +576,27 @@ func _perf_probe(delta: float) -> void:
 					surf = (gi as MeshInstance3D).mesh.get_surface_count()
 				var key := "%s/%s" % [top.name, gi.get_class()]
 				groups[key] = groups.get(key, 0) + surf
+				if Game.has_flag("tridump"):
+					var tm: Mesh = null
+					var inst := 1
+					if gi is MeshInstance3D:
+						tm = (gi as MeshInstance3D).mesh
+					elif gi is MultiMeshInstance3D and (gi as MultiMeshInstance3D).multimesh:
+						tm = (gi as MultiMeshInstance3D).multimesh.mesh
+						inst = (gi as MultiMeshInstance3D).multimesh.visible_instance_count
+						if inst < 0:
+							inst = (gi as MultiMeshInstance3D).multimesh.instance_count
+					if tm:
+						var tris := 0
+						for si in tm.get_surface_count():
+							var ia = tm.surface_get_arrays(si)[Mesh.ARRAY_INDEX] if tm is ArrayMesh else null
+							tris += (ia.size() if ia != null and ia.size() > 0 else (tm.surface_get_arrays(si)[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()) / 3
+						var tk := "%s :: %s" % [top.name, String(gi.name).left(24)]
+						_tri_groups[tk] = _tri_groups.get(tk, 0) + tris * inst
+		var tks := _tri_groups.keys()
+		tks.sort_custom(func(a, b): return _tri_groups[a] > _tri_groups[b])
+		for k in tks.slice(0, 25):
+			print("[tris] %-50s %dk" % [k, _tri_groups[k] / 1000])
 		var keys := groups.keys()
 		keys.sort_custom(func(a, b): return groups[a] > groups[b])
 		for k in keys.slice(0, 14):
@@ -600,7 +622,7 @@ func _perf_probe(delta: float) -> void:
 	_pp["cpu"] += Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0
 	if _pp["t"] >= float(Game.flag("perfwin", "3")):
 		var n: float = maxf(_pp["n"], 1)
-		print("[perf] t=%.0f dc=%.0f max_dc=%.0f obj=%.0f tri=%.0fk cpu_ms=%.2f vram=%.0fMB nodes=%d" % [_sim_time, _pp["dc"] / n, _pp["max_dc"], _pp["obj"] / n, _pp["tri"] / n / 1000.0, _pp["cpu"] / n, Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576.0, int(Performance.get_monitor(Performance.OBJECT_NODE_COUNT))])
+		print("[perf] t=%.0f fps=%.1f dc=%.0f max_dc=%.0f obj=%.0f tri=%.0fk cpu_ms=%.2f vram=%.0fMB nodes=%d" % [_sim_time, Engine.get_frames_per_second(), _pp["dc"] / n, _pp["max_dc"], _pp["obj"] / n, _pp["tri"] / n / 1000.0, _pp["cpu"] / n, Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576.0, int(Performance.get_monitor(Performance.OBJECT_NODE_COUNT))])
 		_pp = {"n": 0, "dc": 0.0, "obj": 0.0, "tri": 0.0, "cpu": 0.0, "max_dc": 0.0, "t": 0.0}
 
 func _step(dt: float) -> void:

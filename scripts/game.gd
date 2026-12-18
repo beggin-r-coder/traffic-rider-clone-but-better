@@ -228,6 +228,8 @@ func _ready() -> void:
 	if has_flag("bike"):
 		var bf := String(flag("bike", "0"))
 		bike = int(bf) if bf.is_valid_int() else maxi(0, ["r1", "zx6r"].find(bf))
+	if has_flag("noautoq"):
+		auto_quality = false
 	if has_flag("suit"):
 		suit_color = int(flag("suit", "0"))
 	if has_flag("paint"):

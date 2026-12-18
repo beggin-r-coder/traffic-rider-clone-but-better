@@ -25,7 +25,11 @@ float bayer4(vec2 p) {
 
 void fragment() {
 #ifdef NEAR_FADE
-	float k = smoothstep(near_fade, near_fade + 0.1, length(VERTEX));
+	// The inside of a sleeve next to the lens is never wanted: drop back faces outright.
+	if (!FRONT_FACING) {
+		discard;
+	}
+	float k = smoothstep(near_fade, near_fade + 0.12, length(VERTEX));
 	if (k < bayer4(FRAGCOORD.xy)) {
 		discard;
 	}
