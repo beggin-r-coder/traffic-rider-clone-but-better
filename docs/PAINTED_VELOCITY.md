@@ -41,13 +41,19 @@ Game.art_style (0 Original / 1 Painted, saved; --style=painted|original)
 
 ### 2.1 Painted light model — `visuals/shaders/painted_light.gdshaderinc`
 A custom `light()` added to the end of every converted shader. Godot still supplies ambient light, reflections, fog and shadows.
-- **Three value bands** (shadow, mid, light) for the sun or moon, with an adjustable soft edge (`pv_band_soft`): crisp by day, almost smooth at night.
+- **Bands for the sun or moon**:
+  - The mid band starts exactly at the terminator, with no wrap light, so surfaces facing away stay in shadow. The light band starts at N·L 0.5.
+  - The edge softness (`pv_band_soft`) is crisp by day and almost smooth at night.
+  - A gentle value fall-off inside the bands means a slope the sun only grazes is never much brighter than plain Lambert. Without it, HDR and glow on the Mobile renderer blew such slopes out to white.
 - **Brush-broken terminator**: a tileable brush texture (`assets/visuals/textures/brushes/pv_brush.png`, made by `tools/paint_brush.py`) shifts where light turns to shadow, like a brush edge, and adds slight value variation inside lit areas.
 - **Coloured shadow fill**: the sun's shadow side picks up a palette colour (violet or blue) instead of grey.
 - **Shaped highlight**: a band-edged highlight whose size follows roughness. Metal tints it with its own albedo.
-- **Rim light** on silhouettes, strongest when looking towards the sun.
-- Lamps and headlights keep a smooth falloff; bands apply to the sun and moon only. Banded lamp light exposed the per-object light cut-off as hard edges.
-- All controls are global shader uniforms (`project.godot [shader_globals]`: `pv_light_tint`, `pv_shadow_tint`, `pv_band_soft`, `pv_brush`, `pv_brush_scale`, `pv_rim`, `pv_spec`, `pv_brush_tex`). `PaintedStyle.PALETTES` sets them per time of day.
+  - Only glossy surfaces get it (roughness under about 0.5: paint, chrome, visors). On foliage and asphalt a flat highlight read as cream patches.
+  - The half vector is computed safely: looking straight into the sun made the trees in line with it render black (NaN).
+- **Rim light** on silhouettes, strongest when looking towards the sun. It's for the bike, rider, cars and props only; environment shaders define `PV_NO_RIM`, because a big slope seen at a grazing angle counted as all silhouette.
+- **Foliage translucency** (`BACKLIGHT`, written by the tree and grass shaders) works as in Godot's own model.
+- Lamps and headlights keep a smooth falloff; bands apply to the sun and moon only.
+- All controls are global shader uniforms (`project.godot [shader_globals]`: `pv_light_tint`, `pv_shadow_tint`, `pv_band_soft`, `pv_brush`, `pv_brush_scale`, `pv_rim`, `pv_spec`, `pv_brush_tex`, `pv_debug`). `PaintedStyle.PALETTES` sets them per time of day.
 
 ### 2.2 Shader variants — `tools/gen_painted_shaders.py`
 - Copies every lit spatial shader in `shaders/` (16 of them) to `visuals/shaders/painted/`, adding `#define PAINTED` and the light include. Unshaded, additive and transparent shaders are skipped.
@@ -90,10 +96,12 @@ A custom `light()` added to the end of every converted shader. Godot still suppl
 | `--pv_off` | Painted skies, grade and palette, but standard shading (to judge the light model alone) |
 | `--pvdump` | print what was converted and why things were skipped |
 | `--pv_tm=agx\|linear\|filmic\|aces`, `--pv_exp=X` | tonemapper and exposure for tuning |
+| `--pv_rim=X --pv_spec=X --pv_brush=X --pv_soft=X --pv_fill=X` | override the painted light settings |
+| `--pv_debug=1\|2\|3` | sun/moon attenuation (shadows) only / plain N·L only / no lamp light |
 
 ## 4. Status: implemented, tested, deferred
 
-**Implemented and checked on screenshots** (Compatibility renderer, 1280×720; coast route; day, sunset, night and rain; chase and cockpit views):
+**Implemented and checked on screenshots** (Compatibility renderer at 1280×720 for coast day, sunset, night and rain in chase and cockpit views, plus Mobile renderer):
 - painted skies (5),
 - painted light model on all 16 lit shaders plus StandardMaterial3D,
 - palettes per time of day,
@@ -105,8 +113,12 @@ A custom `light()` added to the end of every converted shader. Godot still suppl
 
 **Regression tests**: autotests (40 s) on forest, city at night, coast in rain, desert at sunset and snow, on both bikes, in both styles: no script errors. With the same seed both styles produce the same speeds, crashes and scores.
 
+**Mobile (Vulkan) renderer**: rendered on this machine (software Vulkan) at sunset and day on the coast. It matches the Compatibility renderer after the fixes in §2.1, which came from comparing the two.
+
+![Painted on the Mobile renderer: sunset, day](painted/mobile_renderer.jpg)
+
 **Not yet tested**:
-- **On the Mobile (Vulkan) renderer on a phone.** The shaders use only features both renderers support, but the look was tuned on the Compatibility renderer.
+- **On a real phone.**
 - **Per-pixel GPU cost on a phone.** The software renderer here runs at 1–2 fps, so frame times can't be measured. `light()` adds one texture read and some ALU per lit pixel per light. Check with the in-game performance overlay on a device before making Painted the default.
 - **Shader compile hitches** the first time each painted variant appears. The existing shader warm-up doesn't cover the painted copies yet.
 

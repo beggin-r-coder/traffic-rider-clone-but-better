@@ -99,6 +99,10 @@ pv_spec={
 "type": "float",
 "value": 1.0
 }
+pv_debug={
+"type": "int",
+"value": 0
+}
 pv_brush_tex={
 "type": "sampler2D",
 "value": "res://assets/visuals/textures/brushes/pv_brush.png"

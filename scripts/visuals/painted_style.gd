@@ -126,6 +126,11 @@ func _conv(m: Material) -> Material:
 		if not _std_cache.has(m):
 			var why := _std_unsupported(m)
 			_std_cache[m] = _make_std(m) if why == "" else null
+			if _dump and why == "":
+				var bm := m as BaseMaterial3D
+				print("[painted] std %s tex=%s vcol=%s scissor=%s cull=%d tex_ch=%s" % [bm.resource_name,
+					bm.albedo_texture.resource_path.get_file() if bm.albedo_texture else "-", bm.vertex_color_use_as_albedo,
+					bm.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR, bm.cull_mode, str(bm.albedo_color)])
 			if why != "":
 				_skip_reasons[why] = int(_skip_reasons.get(why, 0)) + 1
 		var out = _std_cache[m]
@@ -178,8 +183,9 @@ const _CH := [Vector4(1, 0, 0, 0), Vector4(0, 1, 0, 0), Vector4(0, 0, 1, 0), Vec
 func _make_std(m: BaseMaterial3D) -> ShaderMaterial:
 	var cull: String = ["back", "front", "disabled"][m.cull_mode]
 	var sc := m.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+	var nm := m.normal_enabled and m.normal_texture != null
 	var s := ShaderMaterial.new()
-	s.shader = load(PAINTED_DIR + "painted_std_%s%s.gdshader" % [cull, "_scissor" if sc else ""])
+	s.shader = load(PAINTED_DIR + "painted_std_%s%s%s.gdshader" % [cull, "_scissor" if sc else "", "_nmap" if nm else ""])
 	s.render_priority = m.render_priority
 	s.resource_name = m.resource_name + " (painted)"
 	s.set_shader_parameter("albedo", m.albedo_color)
@@ -219,9 +225,8 @@ func _make_std(m: BaseMaterial3D) -> ShaderMaterial:
 		s.set_shader_parameter("ao_light_affect", m.ao_light_affect)
 	elif m.ao_enabled:
 		s.set_shader_parameter("ao_light_affect", m.ao_light_affect)
-	if m.normal_enabled and m.normal_texture != null:
+	if nm:
 		s.set_shader_parameter("texture_normal", m.normal_texture)
-		s.set_shader_parameter("use_normal_tex", true)
 		s.set_shader_parameter("normal_scale", m.normal_scale)
 	return s
 
@@ -255,6 +260,20 @@ static func apply_globals(tod: int, rain: bool) -> void:
 	RenderingServer.global_shader_parameter_set("pv_rim", p["rim"])
 	RenderingServer.global_shader_parameter_set("pv_spec", p["spec"])
 	RenderingServer.global_shader_parameter_set("pv_band_soft", p["soft"])
+	# Dev overrides for tuning: --pv_rim=X --pv_spec=X --pv_brush=X --pv_soft=X --pv_fill=X
+	var g = Engine.get_main_loop().root.get_node_or_null("/root/Game")
+	if g:
+		for k in ["rim", "spec", "brush"]:
+			if g.has_flag("pv_" + k):
+				RenderingServer.global_shader_parameter_set("pv_" + k, float(g.flag("pv_" + k, "0")))
+		if g.has_flag("pv_debug"):
+			RenderingServer.global_shader_parameter_set("pv_debug", int(g.flag("pv_debug", "0")))
+		if g.has_flag("pv_soft"):
+			RenderingServer.global_shader_parameter_set("pv_band_soft", float(g.flag("pv_soft", "0")))
+		if g.has_flag("pv_fill"):
+			var c: Color = p["shadow"]
+			c.a = float(g.flag("pv_fill", "0"))
+			RenderingServer.global_shader_parameter_set("pv_shadow_tint", c)
 
 ## Colour grade for the Painted style: a split-tone 3D LUT (violet shadows, warm highlights,
 ## gently lifted blacks, richer mid saturation) through Environment's own colour correction

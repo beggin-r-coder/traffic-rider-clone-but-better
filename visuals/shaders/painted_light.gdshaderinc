@@ -7,7 +7,8 @@
 //   - a brush-broken terminator (pv_brush_tex),
 //   - a coloured fill in the sun's shadow side (shadows read violet/blue, not grey),
 //   - a shaped, band-edged highlight whose size follows roughness (metal tints it),
-//   - a soft rim on silhouettes, strongest when looking towards the sun.
+//   - a soft rim on silhouettes, strongest when looking towards the sun (bike, rider, cars,
+//     props; not terrain, road, trees or buildings, which define PV_NO_RIM).
 // Ambient light, reflections, fog and shadows are still Godot's. All controls are global
 // uniforms (project.godot [shader_globals]) that PaintedStyle sets per time of day.
 global uniform vec4 pv_light_tint : source_color;
@@ -18,15 +19,20 @@ global uniform float pv_brush_scale;
 global uniform float pv_rim;
 global uniform float pv_spec;
 global uniform sampler2D pv_brush_tex : filter_linear_mipmap, repeat_enable;
+global uniform int pv_debug;   // 0 off, 1 = attenuation only, 2 = plain N.L only, 3 = no lamp light
 
 void light() {
 	float ndl = dot(NORMAL, LIGHT);
 	vec2 bs = texture(pv_brush_tex, UV * pv_brush_scale).rg - 0.5;
 	float x = ndl + bs.g * pv_brush;
 	float s = pv_band_soft;
-	float mid = smoothstep(-0.1 - s, -0.1 + s, x);
-	float hi = smoothstep(0.38 - s, 0.38 + s, x);
-	float lit = (mid * 0.58 + hi * 0.42) * ATTENUATION;
+	// The mid band starts at the terminator whatever the softness (no wrap light: surfaces
+	// facing away from the sun or moon stay in shadow).
+	float mid = smoothstep(0.0, 0.03 + 2.0 * s, x);
+	float hi = smoothstep(0.5 - s, 0.5 + s, x);
+	// Bands, with a gentle value fall-off inside them so a grazing slope is never brighter than
+	// plain Lambert would make a sun-facing one (keeps HDR + glow from blowing out).
+	float lit = (mid * 0.45 + hi * 0.55) * mix(0.55, 1.0, clamp(ndl, 0.0, 1.0)) * ATTENUATION;
 	if (!LIGHT_IS_DIRECTIONAL) {
 		// Lamps and headlights keep a smooth falloff: bands are for the sun / moon only.
 		mid = clamp(ndl, 0.0, 1.0);
@@ -36,18 +42,35 @@ void light() {
 	vec3 diff = lc * lit * pv_light_tint.rgb * (1.0 + bs.r * pv_brush * 0.35);
 	if (LIGHT_IS_DIRECTIONAL) {
 		diff += lc * (1.0 - lit) * pv_shadow_tint.rgb * pv_shadow_tint.a;
+#ifndef PV_NO_RIM
+		// Rim: a character/vehicle accent. Environment shaders define PV_NO_RIM: a broad slope
+		// seen at a grazing angle would otherwise read as one big silhouette and wash out.
 		float fres = 1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0);
 		float toward = clamp(0.5 - 0.5 * dot(VIEW, LIGHT), 0.0, 1.0);
 		float rim = smoothstep(0.55, 0.8, fres * (0.55 + 0.6 * toward)) * pv_rim;
 		diff += lc * rim * mix(0.35, 1.0, ATTENUATION);
+#endif
+	}
+	// Foliage / thin-surface translucency (shaders that write BACKLIGHT), as in Godot's model.
+	diff += lc * BACKLIGHT * clamp(-ndl * 0.5 + 0.5, 0.0, 1.0) * (1.0 - mid) * ATTENUATION;
+	if (pv_debug == 1) {
+		diff = lc * ATTENUATION;
+	} else if (pv_debug == 2) {
+		diff = lc * clamp(ndl, 0.0, 1.0);
+	} else if (pv_debug == 3 && !LIGHT_IS_DIRECTIONAL) {
+		diff = vec3(0.0);
 	}
 	DIFFUSE_LIGHT += diff;
-	vec3 h = normalize(VIEW + LIGHT);
+	// Safe half vector: VIEW == -LIGHT (looking straight into the sun) must not produce NaN.
+	vec3 hv = VIEW + LIGHT;
+	vec3 h = hv / max(length(hv), 1e-4);
 	float ndh = clamp(dot(NORMAL, h), 0.0, 1.0);
 	float r = clamp(ROUGHNESS, 0.04, 1.0);
 	float sp = pow(ndh, exp2(10.0 * (1.0 - r) + 1.5));
 	float w = 0.08 + r * 0.25;
 	float band = smoothstep(0.45 - w, 0.45 + w, sp);
-	float amt = (1.0 - r) * (1.0 - r) * pv_spec * (0.4 + SPECULAR_AMOUNT);
+	// Shaped highlights are for glossy things (paint, chrome, visors, wet skin); rough surfaces
+	// (foliage, asphalt, fabric) get none - a flat painted highlight on them reads as a cream patch.
+	float amt = (1.0 - r) * (1.0 - r) * smoothstep(0.7, 0.35, r) * pv_spec * (0.4 + SPECULAR_AMOUNT);
 	SPECULAR_LIGHT += LIGHT_COLOR * band * amt * ATTENUATION * mid * mix(vec3(1.0), ALBEDO, METALLIC);
 }

@@ -17,7 +17,6 @@ uniform sampler2D texture_metallic : hint_default_white, filter_linear_mipmap_an
 uniform bool use_metallic_tex = false;
 uniform vec4 metallic_channel = vec4(1.0, 0.0, 0.0, 0.0);
 uniform sampler2D texture_normal : hint_roughness_normal, filter_linear_mipmap_anisotropic, repeat_enable;
-uniform bool use_normal_tex = false;
 uniform float normal_scale = 1.0;
 uniform sampler2D texture_ao : hint_default_white, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform bool use_ao_tex = false;
@@ -51,10 +50,10 @@ void fragment() {
 	}
 	METALLIC = m;
 	SPECULAR = specular;
-	if (use_normal_tex) {
-		NORMAL_MAP = texture(texture_normal, UV).rgb;
-		NORMAL_MAP_DEPTH = normal_scale;
-	}
+#ifdef PV_NORMAL_MAP
+	NORMAL_MAP = texture(texture_normal, UV).rgb;
+	NORMAL_MAP_DEPTH = normal_scale;
+#endif
 	if (use_ao_tex) {
 		AO = dot(texture(texture_ao, UV), ao_channel);
 		AO_LIGHT_AFFECT = ao_light_affect;
