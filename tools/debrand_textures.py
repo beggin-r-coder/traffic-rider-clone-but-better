@@ -13,6 +13,7 @@ import numpy as np
 R1 = "assets/bike/textures/"
 ZX = "assets/bikes/zx6r/tex/"
 RIDER = "assets/rider2/"
+CARS = "assets/traffic/"
 
 
 def fill(img, mask, sigma=6.0, src=None):
@@ -219,6 +220,75 @@ def on_knit(img, box, thr=150, red=25, px=2):
     return out
 
 
+# ---------------------------------------------------------------- traffic cars (512 px atlases)
+
+def patch(img, box):
+    """Refill a badge box from the paint at its edges, interpolating straight across it along the
+    direction the paint keeps its colour: horizontal bands of shading carry through left to right,
+    a vertical crease carries through top to bottom. Opposite edges that match best pick the axis,
+    so a side touching the empty atlas gutter is never used."""
+    x0, y0, x1, y1 = box
+    f = img[:, :, :3].astype(np.float32)
+    left = f[y0:y1, x0 - 2:x0].mean(axis=1)
+    right = f[y0:y1, x1:x1 + 2].mean(axis=1)
+    top = f[y0 - 2:y0, x0:x1].mean(axis=0)
+    bottom = f[y1:y1 + 2, x0:x1].mean(axis=0)
+    if np.abs(left - right).mean() <= np.abs(top - bottom).mean():
+        t = ((np.arange(x0, x1) - x0 + 0.5) / (x1 - x0))[None, :, None]
+        est = left[:, None, :] * (1 - t) + right[:, None, :] * t
+    else:
+        t = ((np.arange(y0, y1) - y0 + 0.5) / (y1 - y0))[:, None, None]
+        est = top[None, :, :] * (1 - t) + bottom[None, :, :] * t
+    out = img.copy()
+    out[y0:y1, x0:x1, :3] = np.clip(est, 0, 255).astype(np.uint8)
+    return out
+
+
+def disc_patch(img, cx, cy, r, sigma=3.0):
+    """Refill a round wheel-cap logo from the hub around it."""
+    yy, xx = np.mgrid[:img.shape[0], :img.shape[1]]
+    return fill(img, (xx - cx) ** 2 + (yy - cy) ** 2 <= r * r, sigma)
+
+
+def chrome_out(img, box, thr=70, sigma=3.0):
+    """A chrome emblem ring on a dark grille: bright, unsaturated pixels take the dark around them."""
+    b = img[:, :, :3].astype(np.int16)
+    bright = (b.max(axis=2) > thr) & ((b.max(axis=2) - b.min(axis=2)) < 60)
+    m = grow(bright & box_mask(img.shape, box), 1) & box_mask(img.shape, box)
+    return fill(img, m, sigma, src=~bright)
+
+
+def plate(img, box, text, rot=0):
+    """Number plate -> a made-up one: the plate face is refilled with its own base colour (the
+    blue band and characters go) and new characters are drawn. Only O, X, 0 and 8 are used: they
+    read the same rotated or mirrored, so the plate looks right however the UVs are laid out."""
+    from PIL import Image, ImageDraw, ImageFont
+    x0, y0, x1, y1 = box
+    face = img[y0:y1, x0:x1, :3]
+    lum = face.astype(np.int32).sum(axis=2)
+    base = np.median(face[lum >= np.percentile(lum, 70)], axis=0)
+    out = img.copy()
+    out[y0:y1, x0:x1, :3] = base.astype(np.uint8)
+    w, h = x1 - x0, y1 - y0
+    if rot in (90, 270):
+        w, h = h, w
+    s = 8
+    canvas = Image.new("L", (w * s, h * s), 0)
+    font = ImageFont.truetype("assets/fonts/Inter-SemiBold.otf", int(h * s * 0.78))
+    d = ImageDraw.Draw(canvas)
+    tb = d.textbbox((0, 0), text, font=font)
+    sx = min(1.0, (w * s * 0.86) / (tb[2] - tb[0]))
+    txt = Image.new("L", (tb[2] - tb[0] + 4, tb[3] - tb[1] + 4), 0)
+    ImageDraw.Draw(txt).text((2 - tb[0], 2 - tb[1]), text, font=font, fill=255)
+    txt = txt.resize((max(1, int(txt.width * sx)), txt.height))
+    canvas.paste(txt, ((canvas.width - txt.width) // 2, (canvas.height - txt.height) // 2))
+    a = np.asarray(canvas.resize((w, h), Image.LANCZOS).rotate(rot, expand=True), np.float32) / 255.0
+    ink = np.array([38, 38, 42], np.float32)
+    reg = out[y0:y1, x0:x1, :3].astype(np.float32)
+    out[y0:y1, x0:x1, :3] = (reg * (1 - a[:, :, None]) + ink * a[:, :, None]).astype(np.uint8)
+    return out
+
+
 def fix(path, *ops):
     img = cv2.imread(path, cv2.IMREAD_UNCHANGED)
     for op in ops:
@@ -270,3 +340,48 @@ if __name__ == "__main__":
     )
     # Rider suit: the star-and-wings emblem on the chest band (colours are set in the suit shader).
     fix(RIDER + "Biker_1443_T_CC_BIKER_C.png", lambda i: on_knit(i, (1746, 1288, 1938, 1332), px=3))
+    # Traffic cars: maker emblems, wheel-cap logos, model badges and the real number plates.
+    if len(sys.argv) > 2:
+        for k in range(1, 6):
+            shutil.copy(os.path.join(sys.argv[2], "car_%d.png" % k), CARS + "car_%d.png" % k)
+    fix(CARS + "car_1.png",
+        lambda i: plate(i, (374, 201, 428, 213), "OXO 808"),               # front plate
+        lambda i: plate(i, (380, 270, 433, 285), "OXO 808"),               # rear plate
+        lambda i: patch(i, (398, 253, 411, 265)),                          # boot-lid roundel
+        lambda i: patch(i, (85, 364, 100, 378)),                           # bonnet roundel
+        lambda i: patch(i, (437, 258, 459, 267)),                          # model badge
+        lambda i: disc_patch(i, 51, 166, 7),                               # wheel-cap roundel
+    )
+    fix(CARS + "car_2.png",
+        lambda i: plate(i, (473, 98, 484, 159), "XOX 880", 90),            # rear plate
+        lambda i: plate(i, (468, 320, 481, 380), "XOX 880", 90),           # front plate
+        lambda i: patch(i, (423, 120, 437, 136)),                          # tailgate emblem
+        lambda i: patch(i, (438, 61, 450, 80)),                            # engine badge
+        lambda i: patch(i, (438, 172, 448, 191)),                          # model name
+        lambda i: chrome_out(i, (442, 338, 462, 359)),                     # grille emblem
+        lambda i: disc_patch(i, 375, 375, 6),                              # wheel-cap emblem
+    )
+    fix(CARS + "car_3.png",
+        lambda i: plate(i, (74, 109, 128, 122), "OX08 XOO"),               # rear plate (yellow)
+        lambda i: plate(i, (469, 274, 484, 332), "OX08 XOO", 90),          # front plate
+        lambda i: patch(i, (94, 54, 110, 65)),                             # tailgate emblem
+        lambda i: patch(i, (44, 67, 63, 75)),                              # model name
+        lambda i: patch(i, (141, 67, 159, 75)),                            # trim badge
+        lambda i: patch(i, (76, 265, 91, 275)),                            # bonnet emblem
+        lambda i: disc_patch(i, 459, 451, 7),                              # wheel-cap emblem
+    )
+    fix(CARS + "car_4.png",
+        lambda i: plate(i, (440, 408, 458, 440), "XO 808", 90),            # rear plate
+        lambda i: patch(i, (210, 158, 225, 167)),                          # grille emblem
+        lambda i: chrome_out(i, (102, 189, 120, 210)),                     # emblem ring
+        lambda i: patch(i, (475, 269, 484, 295)),                          # model name, tailgate
+        lambda i: disc_patch(i, 361, 190, 6),                              # wheel-cap emblem
+    )
+    fix(CARS + "car_5.png",
+        lambda i: plate(i, (338, 363, 370, 379), "OOX 088"),               # rear plate
+        lambda i: patch(i, (347, 346, 362, 357)),                          # tailgate emblem
+        lambda i: patch(i, (292, 360, 313, 369)),                          # model name
+        lambda i: patch(i, (399, 360, 415, 369)),                          # trim badge
+        lambda i: chrome_out(i, (450, 345, 467, 364)),                     # grille emblem
+        lambda i: disc_patch(i, 466, 44, 5),                               # wheel-cap emblem
+    )

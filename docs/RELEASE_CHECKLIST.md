@@ -11,7 +11,7 @@ licence in writing (or a lawyer's view) before publishing.
 | Sport bike "Velox R10" | `assets/bike/` | model by Hari on Sketchfab, **Sketchfab Standard** | ✅ commercial use inside a game allowed; you may not resell or share the model file itself. No attribution required, but the author is credited anyway. Brand names, logos and emblems removed (v0.4.2). |
 | Second bike "Kestrel 600" | `assets/bikes/zx6r/Kawasaki.fbx` | **unknown**: no licence or author in the file (made in Blender; the source folder was named after a Ninja H2) | ❌ find where it was downloaded and keep a copy of its licence, or replace it |
 | Rider | `assets/rider2/Biker.glb` | **unknown**: no licence or author. The texture name `1443_T_CC_BIKER_C` looks like a file taken out of another game or asset pack | ❌ highest risk: prove the licence or replace it with a model you have rights to |
-| Traffic cars | `assets/traffic/` ("Traffic Car Pack") | **unknown** | ❌ find the source and licence or replace; also check the car textures for makers' badges |
+| Traffic cars | `assets/traffic/` ("Traffic Car Pack") | **unknown** | ❌ find the source and licence or replace. Badges, wheel-cap logos, model names and real number plates are removed (`tools/debrand_textures.py`); the body shapes still resemble real models (e.g. the saloon's twin-kidney grille) |
 | City buildings | `assets/city/` | golukumar, **CC BY 4.0** | ✅ credited (menu footer + Settings > About) with a licence link and a list of changes |
 | Skies, rocks, plants, textures | `assets/skies`, `assets/env`, `assets/plants` | Poly Haven, CC0 | ✅ |
 | Engine sounds | `assets/audio/engine_real` | freesound, CC0 | ✅ |
