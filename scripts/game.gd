@@ -31,6 +31,9 @@ var debug_overlay: bool = false       # riding telemetry overlay (F3)
 var manual_gears: bool = false    # manual gearbox (shift buttons, rev-matching)
 var motion_blur: bool = true      # speed blur on the screen sides (passing cars)
 var distance_blur: bool = true    # subtle depth of field far down the road
+## Art style: 0 Original (photo skies, standard shading), 1 Painted (illustrated skies, painted
+## light model, colour grade; see docs/PAINTED_VELOCITY.md). Applied when a run is built.
+var art_style: int = 0
 var helmet_view: bool = false     # helmet visor frame over the cockpit view
 var assist: bool = true            # steering assist: auto-lean through road curves
 var sfx_volume: float = 0.9
@@ -230,6 +233,8 @@ func _ready() -> void:
 		bike = int(bf) if bf.is_valid_int() else maxi(0, ["r1", "zx6r"].find(bf))
 	if has_flag("noautoq"):
 		auto_quality = false
+	if has_flag("style"):
+		art_style = 1 if String(flag("style", "painted")) == "painted" else 0
 	if has_flag("suit"):
 		suit_color = int(flag("suit", "0"))
 	if has_flag("paint"):
@@ -375,6 +380,7 @@ func save() -> void:
 	c.set_value("settings", "motion_blur", motion_blur)
 	c.set_value("settings", "manual_gears", manual_gears)
 	c.set_value("settings", "distance_blur", distance_blur)
+	c.set_value("settings", "art_style", art_style)
 	c.set_value("settings", "handling", handling)
 	c.set_value("settings", "camera_effects", camera_effects)
 	c.set_value("settings", "debug_overlay", debug_overlay)
@@ -430,6 +436,7 @@ func load_save() -> void:
 	motion_blur = c.get_value("settings", "motion_blur", motion_blur)
 	manual_gears = c.get_value("settings", "manual_gears", manual_gears)
 	distance_blur = c.get_value("settings", "distance_blur", distance_blur)
+	art_style = c.get_value("settings", "art_style", art_style)
 	handling = c.get_value("settings", "handling", handling)
 	camera_effects = c.get_value("settings", "camera_effects", camera_effects)
 	debug_overlay = c.get_value("settings", "debug_overlay", debug_overlay)

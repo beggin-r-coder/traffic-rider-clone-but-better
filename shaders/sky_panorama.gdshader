@@ -8,6 +8,7 @@ uniform float sun_boost = 2.5;        // lifts clipped highlights above 1.0 so g
 uniform vec3 ground_color : source_color = vec3(0.15, 0.15, 0.14);
 uniform float star_amount = 0.0;
 uniform float v_range = 1.0;          // the image holds polar angles 0..v_range*180 deg (upper part)
+uniform float radiance_scale = 1.0;   // scales only the reflection/ambient cubemap (Painted style)
 
 float hash(vec3 p) {
 	p = fract(p * 0.3183099 + 0.1);
@@ -44,6 +45,9 @@ void sky() {
 			// Only show stars through the darker (clear) parts of the sky.
 			col += vec3(0.9, 0.95, 1.0) * star * star_amount * (1.0 - smoothstep(0.15, 0.45, lum)) * smoothstep(0.05, 0.25, d.y);
 		}
+	}
+	if (AT_CUBEMAP_PASS) {
+		col *= radiance_scale;
 	}
 	COLOR = col;
 }

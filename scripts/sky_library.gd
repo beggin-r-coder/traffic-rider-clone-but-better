@@ -8,14 +8,22 @@ class_name SkyLibrary
 ## (day / sunset / night / cloudy), sun_u / sun_v (sun position measured on the HDR, in
 ## full-panorama uv), has_sun, v_range.
 const DIR := "res://assets/skies/polyhaven/"
+## Painted art style: original illustrated panoramas made by tools/paint_sky.py (same layout).
+const PAINTED_DIR := "res://assets/skies/painted/"
 const TOD_NAMES := ["day", "sunset", "night", "cloudy"]
-static var _catalog: Array = []
+static var _catalogs := {}
+
+## Folder of the catalogue in use (follows Game.art_style).
+static func dir() -> String:
+	var g = Engine.get_main_loop().root.get_node_or_null("/root/Game") if Engine.get_main_loop() else null
+	return PAINTED_DIR if g != null and int(g.art_style) == 1 else DIR
 
 static func catalog() -> Array:
-	if _catalog.is_empty():
-		var f := FileAccess.open(DIR + "skies.json", FileAccess.READ)
-		_catalog = JSON.parse_string(f.get_as_text())
-	return _catalog
+	var d := dir()
+	if not _catalogs.has(d):
+		var f := FileAccess.open(d + "skies.json", FileAccess.READ)
+		_catalogs[d] = JSON.parse_string(f.get_as_text())
+	return _catalogs[d]
 
 ## Index (into the catalogue) of a sky for a time of day.
 static func pick(tod: int, rng_seed: int) -> int:
@@ -30,7 +38,7 @@ static func entry(i: int) -> Dictionary:
 	return catalog()[clampi(i, 0, catalog().size() - 1)]
 
 static func path(i: int) -> String:
-	return DIR + String(entry(i)["id"]) + ".png"
+	return dir() + String(entry(i)["id"]) + ".png"
 
 ## Direction (world, -Z forward) of panorama pixel (u, v) for a given rotation.
 static func uv_to_dir(u: float, v: float, rotation: float) -> Vector3:

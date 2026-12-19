@@ -1,0 +1,42 @@
+[
+ {
+  "id": "painted_day",
+  "tod": "day",
+  "sun_u": 0.6111,
+  "sun_v": 0.2333,
+  "has_sun": true,
+  "v_range": 0.52
+ },
+ {
+  "id": "painted_golden",
+  "tod": "sunset",
+  "sun_u": 0.4722,
+  "sun_v": 0.4278,
+  "has_sun": true,
+  "v_range": 0.52
+ },
+ {
+  "id": "painted_sunset",
+  "tod": "sunset",
+  "sun_u": 0.5139,
+  "sun_v": 0.4806,
+  "has_sun": true,
+  "v_range": 0.52
+ },
+ {
+  "id": "painted_night",
+  "tod": "night",
+  "sun_u": 0.5972,
+  "sun_v": 0.3444,
+  "has_sun": true,
+  "v_range": 0.52
+ },
+ {
+  "id": "painted_overcast",
+  "tod": "cloudy",
+  "sun_u": 0.5833,
+  "sun_v": 0.2778,
+  "has_sun": false,
+  "v_range": 0.52
+ }
+]

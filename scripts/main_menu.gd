@@ -558,6 +558,7 @@ func _build_settings(parent: Control) -> void:
 		],
 		"GRAPHICS": [
 			["button", "Find the best settings for this phone (2 min test ride)", "RUN BENCHMARK", func(): _show_settings(false); Benchmark.start()],
+			["cycle", "Art style", ["Original", "Painted"], func(): return Game.art_style, func(i): Game.art_style = i],
 			["cycle", "Graphics preset", Game.PRESET_NAMES, func(): return Game.preset,
 				func(i): Game.apply_preset(i if i != Game.Preset.CUSTOM else (0 if Game.preset == Game.Preset.ULTRA else Game.Preset.ULTRA))],
 			["cycle", "Auto graphics (keeps 45+ fps)", ["Off", "On"], func(): return 1 if Game.auto_quality else 0, func(i): Game.auto_quality = i == 1],

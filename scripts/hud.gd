@@ -69,6 +69,8 @@ func setup(w) -> void:
 	speed_fx.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var sm := ShaderMaterial.new()
 	sm.shader = preload("res://shaders/speed_lines.gdshader")
+	if Game.art_style == 1:
+		sm.shader = load("res://visuals/shaders/speed_streaks_painted.gdshader")
 	speed_fx.material = sm
 	root.add_child(speed_fx)
 	visor = ColorRect.new()

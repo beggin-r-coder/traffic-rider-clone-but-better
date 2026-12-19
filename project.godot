@@ -4,7 +4,7 @@ config_version=5
 [application]
 
 config/name="Throttle Rush"
-config/version="0.4.5"
+config/version="0.5.0"
 config/description="First-person motorcycle traffic racer for mobile."
 run/main_scene="res://scenes/main_menu.tscn"
 config/features=PackedStringArray("4.7", "Mobile")
@@ -68,6 +68,41 @@ pause={
 
 common/physics_ticks_per_second=60
 common/max_physics_steps_per_frame=4
+
+[shader_globals]
+
+pv_light_tint={
+"type": "color",
+"value": Color(1, 0.97, 0.92, 1)
+}
+pv_shadow_tint={
+"type": "color",
+"value": Color(0.36, 0.4, 0.75, 0.18)
+}
+pv_band_soft={
+"type": "float",
+"value": 0.06
+}
+pv_brush={
+"type": "float",
+"value": 0.22
+}
+pv_brush_scale={
+"type": "float",
+"value": 3.0
+}
+pv_rim={
+"type": "float",
+"value": 0.35
+}
+pv_spec={
+"type": "float",
+"value": 1.0
+}
+pv_brush_tex={
+"type": "sampler2D",
+"value": "res://assets/visuals/textures/brushes/pv_brush.png"
+}
 
 [rendering]
 
