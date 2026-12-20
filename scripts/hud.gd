@@ -40,6 +40,13 @@ var speed_blur: ColorRect
 var lean_lbl: Label
 var telem_lbl: Label
 var gauge: HudGauge
+var speedo: BrushSpeedo
+var burst: TextureRect          # manga speed lines from the screen edges (speed, near passes)
+var _burst_kick := 0.0
+var combo_box: Control
+var combo_num: Label
+var combo_segs: Array[ColorRect] = []
+var splash_root: Control
 var _telem_t := 0.0
 
 func setup(w) -> void:
@@ -79,6 +86,16 @@ func setup(w) -> void:
 			sm.set_shader_parameter("tint_cool", Color(0.05, 0.05, 0.06))
 	speed_fx.material = sm
 	root.add_child(speed_fx)
+	burst = TextureRect.new()
+	burst.texture = BrushUI.EDGE_BURST
+	burst.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	burst.stretch_mode = TextureRect.STRETCH_SCALE
+	burst.set_anchors_preset(Control.PRESET_FULL_RECT)
+	burst.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	burst.modulate.a = 0.0
+	if Game.art_style == 3:
+		burst.modulate = Color(1, 1, 1, 0)
+	root.add_child(burst)
 	visor = ColorRect.new()
 	visor.set_anchors_preset(Control.PRESET_FULL_RECT)
 	visor.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -87,29 +104,45 @@ func setup(w) -> void:
 	visor.material = vm
 	root.add_child(visor)
 
-	# --- top-left: score ---
-	var tl := _panel(Vector2(18, 14), Vector2(270, 84))
-	score_lbl = _label("0", 40, Color.WHITE)
-	score_lbl.position = Vector2(16, 2)
-	tl.add_child(score_lbl)
-	dist_lbl = _label("0.00 km", 20, Color(0.8, 0.84, 0.9))
-	dist_lbl.position = Vector2(18, 50)
+	# --- top-left: score (brush-ink plate) ---
+	var tl := Control.new()
+	tl.position = Vector2(14, 10)
+	tl.rotation_degrees = -3.0
+	tl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(tl)
+	var plate := PanelContainer.new()
+	plate.add_theme_stylebox_override("panel", BrushUI.stroke_box("ink", 30, 64, 4))
+	plate.position = Vector2(0, 24)
+	plate.custom_minimum_size = Vector2(290, 0)
+	plate.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tl.add_child(plate)
+	score_lbl = BrushUI.label("0", 52, BrushUI.CREAM, BrushUI.F_COMIC)
+	plate.add_child(score_lbl)
+	var tag := PanelContainer.new()
+	tag.add_theme_stylebox_override("panel", BrushUI.stroke_box("red", 20, 34, 0))
+	tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tag.add_child(BrushUI.label("SCORE", 20, BrushUI.CREAM, BrushUI.F_COMIC))
+	tl.add_child(tag)
+	dist_lbl = BrushUI.label("0.00 km", 22, BrushUI.CREAM, BrushUI.F_COMIC, 5)
+	dist_lbl.position = Vector2(24, 104)
 	tl.add_child(dist_lbl)
 
 	# --- top-center: mode info ---
-	info_lbl = _label("", 30, Color.WHITE)
+	info_lbl = BrushUI.label("", 38, Color.WHITE, BrushUI.F_COMIC, 8)
 	info_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	info_lbl.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	info_lbl.position = Vector2(-200, 18)
 	info_lbl.size = Vector2(400, 44)
 	root.add_child(info_lbl)
 	combo_lbl = _label("", 24, ACCENT)
+	combo_lbl.visible = false
 	combo_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	combo_lbl.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	combo_lbl.position = Vector2(-200, 58)
 	combo_lbl.size = Vector2(400, 34)
 	combo_lbl.pivot_offset = Vector2(200, 17)
 	root.add_child(combo_lbl)
+	_build_combo_box()
 	combo_bar = ColorRect.new()
 	combo_bar.color = ACCENT
 	combo_bar.set_anchors_preset(Control.PRESET_CENTER_TOP)
@@ -118,8 +151,8 @@ func setup(w) -> void:
 	combo_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(combo_bar)
 	# Live bonus streak (HIGH SPEED / ONCOMING / WHEELIE) under the score panel.
-	streak_lbl = _label("", 22, Color(0.55, 0.9, 1.0))
-	streak_lbl.position = Vector2(24, 104)
+	streak_lbl = BrushUI.label("", 26, BrushUI.TEAL, BrushUI.F_COMIC, 6)
+	streak_lbl.position = Vector2(24, 140)
 	streak_lbl.size = Vector2(420, 30)
 	root.add_child(streak_lbl)
 
@@ -131,15 +164,18 @@ func setup(w) -> void:
 	popup_box.alignment = BoxContainer.ALIGNMENT_BEGIN
 	popup_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(popup_box)
+	splash_root = Control.new()
+	splash_root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	splash_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(splash_root)
 
 	# --- big centre message ---
-	msg_lbl = _label("", 84, Color.WHITE)
+	msg_lbl = BrushUI.label("", 110, BrushUI.CREAM, BrushUI.F_BRUSH, 16)
 	msg_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	msg_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	msg_lbl.set_anchors_preset(Control.PRESET_CENTER)
 	msg_lbl.position = Vector2(-400, -150)
 	msg_lbl.size = Vector2(800, 140)
-	msg_lbl.add_theme_constant_override("outline_size", 14)
 	root.add_child(msg_lbl)
 
 	# --- compact speed readout (chase view only; in first person the bike's own dash shows it) ---
@@ -154,6 +190,10 @@ func setup(w) -> void:
 	gauge = HudGauge.new()
 	gauge.set_bike(w.rider.REDLINE)
 	root.add_child(gauge)
+	gauge.visible = false
+	speedo = BrushSpeedo.new()
+	speedo.redline = w.rider.REDLINE
+	root.add_child(speedo)
 
 	# --- pedals / steering buttons ---
 	pedal_gas = Pedal.new()
@@ -184,12 +224,21 @@ func setup(w) -> void:
 	# --- pause button ---
 	pause_btn = Button.new()
 	pause_btn.text = "II"
-	pause_btn.add_theme_font_size_override("font_size", 30)
+	pause_btn.add_theme_font_override("font", BrushUI.F_COMIC)
+	pause_btn.add_theme_font_size_override("font_size", 40)
 	pause_btn.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	pause_btn.position = Vector2(-92, 16)
-	pause_btn.size = Vector2(74, 64)
+	pause_btn.position = Vector2(-96, 14)
+	pause_btn.size = Vector2(80, 66)
 	pause_btn.focus_mode = Control.FOCUS_NONE
-	_style_button(pause_btn, PANEL)
+	_style_button(pause_btn, BrushUI.INK)
+	for st in ["normal", "hover", "pressed"]:
+		var pb := pause_btn.get_theme_stylebox(st).duplicate() as StyleBoxFlat
+		pb.set_corner_radius_all(4)
+		pb.skew = Vector2(0.18, 0)
+		pb.border_color = BrushUI.CREAM
+		pb.set_border_width_all(3)
+		pause_btn.add_theme_stylebox_override(st, pb)
+	pause_btn.add_theme_color_override("font_color", BrushUI.CREAM)
 	pause_btn.pressed.connect(toggle_pause)
 	root.add_child(pause_btn)
 
@@ -221,7 +270,7 @@ func setup(w) -> void:
 	retry_btn.position = Vector2(-130, -190)
 	retry_btn.size = Vector2(260, 78)
 	retry_btn.focus_mode = Control.FOCUS_NONE
-	_style_button(retry_btn, Color(0.9, 0.13, 0.16))
+	_brushify(retry_btn, "red", 46)
 	retry_btn.pressed.connect(func(): world.restart())
 	retry_btn.visible = false
 	root.add_child(retry_btn)
@@ -259,6 +308,13 @@ func _layout_controls() -> void:
 	var gh := gw * 250.0 / 300.0
 	gauge.size = Vector2(gw, gh)
 	gauge.position = Vector2(left_edge, vs.y - gh - 6.0)
+	# Brush speedo: to the right of centre when there is room (clear of the bike), else left.
+	var sw := clampf(right_edge - left_edge, 250.0, 340.0)
+	speedo.size = Vector2(sw, sw * 150.0 / 340.0)
+	var sx := right_edge - sw
+	if sx < vs.x * 0.5 + 70.0:
+		sx = left_edge
+	speedo.position = Vector2(sx, vs.y - speedo.size.y - 8.0)
 	# Manual gearbox: shift buttons on the left, above the steering arrows / brake.
 	var manual := Game.manual_gears
 	gear_up.visible = manual
@@ -435,7 +491,7 @@ func refresh(dt: float) -> void:
 	dist_lbl.text = "%.2f km   %s" % [r.distance / 1000.0, Game.MODE_NAMES[Game.mode]]
 	var vs := root.get_viewport_rect().size
 	var sfx_mat := speed_fx.material as ShaderMaterial
-	sfx_mat.set_shader_parameter("amount", clampf((r.kmh() - 170.0) / 110.0, 0.0, 1.0) if not r.is_crashed else 0.0)
+	sfx_mat.set_shader_parameter("amount", clampf((r.kmh() - 135.0) / 120.0, 0.0, 1.0) if not r.is_crashed else 0.0)
 	sfx_mat.set_shader_parameter("aspect", vs.x / maxf(vs.y, 1.0))
 	# Motion blur (Settings): the sides of the screen smear with speed, so the cars and scenery
 	# being passed streak by while the road ahead and the bike stay sharp.
@@ -454,8 +510,26 @@ func refresh(dt: float) -> void:
 	# Chase view: the gauge cluster replaces the text readout (first person uses the bike's dash).
 	var chase := Game.view != Game.View.FIRST_PERSON
 	speed_lbl.visible = false
-	gauge.visible = chase and not r.is_crashed
+	gauge.visible = false
 	lean_lbl.visible = not chase
+	speedo.visible = not r.is_crashed and (over_panel == null or not over_panel.visible)
+	if speedo.visible:
+		speedo.rpm = r.rpm
+		speedo.speed_kmh = r.kmh()
+		speedo.gear = r.gear
+		speedo.limiter = r.rpm > r.REDLINE * 1.0
+		speedo.update_values(dt)
+	# Ink speed lines from the edges: build with speed, punch on near passes.
+	_burst_kick = move_toward(_burst_kick, 0.0, dt * 2.2)
+	var ba := clampf((r.kmh() - 190.0) / 90.0, 0.0, 1.0) * 0.45 + _burst_kick
+	if Game.art_style == 0:
+		ba *= 0.6
+	burst.modulate.a = clampf(ba, 0.0, 0.95) if not r.is_crashed else 0.0
+	burst.visible = burst.modulate.a > 0.01
+	if burst.visible:
+		# A slight shimmer so the lines feel drawn, not pasted.
+		burst.scale = Vector2.ONE * (1.0 + 0.015 * sin(world.run_time * 37.0))
+		burst.pivot_offset = burst.size * 0.5
 	if gauge.visible:
 		gauge.rpm = r.rpm
 		gauge.speed_kmh = r.kmh()
@@ -478,8 +552,9 @@ func refresh(dt: float) -> void:
 	else:
 		info_lbl.text = ""
 	combo_lbl.text = ("COMBO x%d" % world.combo) if world.combo > 1 else ""
-	combo_bar.visible = world.combo > 1
-	if combo_bar.visible:
+	_update_combo_box()
+	combo_bar.visible = false
+	if false:
 		var f: float = clampf(world.combo_timer / world.COMBO_WINDOW, 0.0, 1.0)
 		combo_bar.size.x = 180.0 * f
 		combo_bar.position.x = -90.0 * f
@@ -540,9 +615,14 @@ func _telemetry_text(r: Rider) -> String:
 	])
 
 func combo_flash() -> void:
-	combo_lbl.scale = Vector2(1.35, 1.35)
-	var tw := create_tween()
-	tw.tween_property(combo_lbl, "scale", Vector2.ONE, 0.25).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	if combo_box:
+		combo_box.scale = Vector2(1.3, 1.3)
+		var tw := create_tween()
+		tw.tween_property(combo_box, "scale", Vector2.ONE, 0.25).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+## Ink speed-line punch (near passes).
+func burst_kick(amount: float) -> void:
+	_burst_kick = maxf(_burst_kick, amount)
 
 func show_retry(on: bool) -> void:
 	if not on:
@@ -553,22 +633,112 @@ func show_retry(on: bool) -> void:
 		if world.state == world.State.CRASHED:
 			retry_btn.visible = true)
 
+## Brush splash for scoring events: "NEAR PASS!  +500", streak bonuses, combo ends.
 func popup(text: String, combo: int) -> void:
-	var l := _label(text, 30 if combo < 3 else 34, ACCENT if combo < 3 else Color(1, 0.45, 0.2))
-	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	l.custom_minimum_size = Vector2(600, 40)
-	popup_box.add_child(l)
-	popup_box.move_child(l, 0)
-	l.pivot_offset = Vector2(300, 20)
-	l.scale = Vector2(1.4, 1.4)
+	var title := text
+	var pts := ""
+	var k := text.rfind("  +")
+	if k > 0:
+		title = text.substr(0, k)
+		pts = text.substr(k + 2)
+	var big := false
+	if title.ends_with("NEAR MISS") or title.ends_with("CLOSE CALL"):
+		big = true
+		var close := title.ends_with("CLOSE CALL")
+		title = title.replace("CLOSE CALL", "PERFECT PASS!").replace("NEAR MISS", "NEAR PASS!")
+		burst_kick(0.9 if close else 0.6)
+	_splash(title, pts, big, combo)
+
+func _splash(title: String, pts: String, big: bool, combo: int) -> void:
+	# One big splash at a time; small ones stack below it briefly.
+	if big:
+		for c in splash_root.get_children():
+			if c.has_meta("big"):
+				c.queue_free()
+	var vs := root.get_viewport_rect().size
+	var n := Control.new()
+	n.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	n.set_meta("big", big)
+	var y := vs.y * (0.2 if big else 0.36)
+	n.position = Vector2(vs.x * 0.5, y)
+	n.rotation_degrees = -7.0
+	splash_root.add_child(n)
+	var fs := 78 if big else 40
+	var sl := BrushUI.tex(BrushUI.SLASH_RED, Vector2(-380, -30) if big else Vector2(-230, -8), Vector2(760, 120) if big else Vector2(460, 66), 0.0)
+	n.add_child(sl)
+	var t := BrushUI.label(title, fs, BrushUI.CREAM, BrushUI.F_BRUSH, 14 if big else 9)
+	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	t.size = Vector2(900, fs * 1.4)
+	t.position = Vector2(-450, -fs * 0.7)
+	n.add_child(t)
+	if pts != "":
+		var pcol := BrushUI.RED if combo >= 3 or big else BrushUI.TEAL
+		var p := BrushUI.label(pts, int(fs * 0.95), pcol, BrushUI.F_COMIC, 12 if big else 8)
+		p.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		p.size = Vector2(500, fs * 1.2)
+		p.position = Vector2(-120, fs * 0.55)
+		n.add_child(p)
+	n.scale = Vector2(1.7, 1.7)
+	n.modulate.a = 0.0
 	var tw := create_tween()
-	tw.tween_property(l, "scale", Vector2.ONE, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	tw.tween_interval(1.1)
-	tw.tween_property(l, "modulate:a", 0.0, 0.4)
-	tw.tween_callback(l.queue_free)
-	while popup_box.get_child_count() > 3:
-		popup_box.get_child(popup_box.get_child_count() - 1).queue_free()
-		break
+	tw.set_parallel(true)
+	tw.tween_property(n, "scale", Vector2.ONE, 0.2).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(n, "modulate:a", 1.0, 0.08)
+	tw.chain().tween_interval(0.75 if big else 1.0)
+	tw.chain().tween_property(n, "modulate:a", 0.0, 0.3)
+	tw.parallel().tween_property(n, "position:x", n.position.x + 60.0, 0.3)
+	tw.chain().tween_callback(n.queue_free)
+	while splash_root.get_child_count() > 4:
+		splash_root.get_child(0).free()
+
+## "x15 COMBO" block on the left with a draining segmented timer.
+func _build_combo_box() -> void:
+	combo_box = Control.new()
+	combo_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	combo_box.position = Vector2(26, 190)
+	combo_box.rotation_degrees = -8.0
+	combo_box.visible = false
+	root.add_child(combo_box)
+	combo_num = BrushUI.label("x2", 104, BrushUI.RED, BrushUI.F_COMIC, 16)
+	combo_box.add_child(combo_num)
+	var cw := BrushUI.label("COMBO", 46, BrushUI.CREAM, BrushUI.F_BRUSH, 10)
+	cw.position = Vector2(4, 104)
+	combo_box.add_child(cw)
+	for i in 10:
+		var seg := ColorRect.new()
+		seg.size = Vector2(20, 11)
+		seg.position = Vector2(8 + i * 24, 172)
+		seg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		combo_box.add_child(seg)
+		combo_segs.append(seg)
+
+func _update_combo_box() -> void:
+	var on: bool = world.combo > 1
+	combo_box.visible = on
+	if not on:
+		return
+	combo_num.text = "x%d" % world.combo
+	combo_box.pivot_offset = Vector2(60, 100)
+	var f: float = clampf(world.combo_timer / world.COMBO_WINDOW, 0.0, 1.0)
+	var lit := int(ceil(f * 10.0))
+	for i in 10:
+		var c := Color(0.15, 0.15, 0.17, 0.7)
+		if i < lit:
+			c = BrushUI.TEAL if i < 4 else BrushUI.CREAM
+			if f < 0.3:
+				c = BrushUI.RED
+		combo_segs[i].color = c
+
+## Brush look for an existing button.
+func _brushify(b: Button, kind: String, fs: int) -> void:
+	b.add_theme_font_override("font", BrushUI.F_BRUSH)
+	b.add_theme_font_size_override("font_size", fs)
+	b.add_theme_stylebox_override("normal", BrushUI.stroke_box(kind, 40, 60, 8))
+	b.add_theme_stylebox_override("hover", BrushUI.stroke_box(kind, 40, 60, 8, Color(1.12, 1.12, 1.12)))
+	b.add_theme_stylebox_override("pressed", BrushUI.stroke_box(kind, 46, 54, 8, Color(1.3, 1.25, 1.25)))
+	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	for c in ["font_color", "font_hover_color", "font_pressed_color"]:
+		b.add_theme_color_override(c, BrushUI.CREAM)
 
 # ------------------------------------------------------------------ crash blackout + revive
 
@@ -590,8 +760,10 @@ func _build_blackout() -> void:
 	root.add_child(black)
 	crash_lbl = Label.new()
 	crash_lbl.text = "CRASHED"
-	crash_lbl.add_theme_font_override("font", preload("res://assets/fonts/InterDisplay-BlackItalic.otf"))
-	crash_lbl.add_theme_font_size_override("font_size", 120)
+	crash_lbl.add_theme_font_override("font", BrushUI.F_BRUSH)
+	crash_lbl.add_theme_font_size_override("font_size", 130)
+	crash_lbl.add_theme_color_override("font_outline_color", BrushUI.RED)
+	crash_lbl.add_theme_constant_override("outline_size", 6)
 	crash_lbl.add_theme_color_override("font_color", Color.WHITE)
 	crash_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	crash_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -719,7 +891,9 @@ func _icon_btn(parent: Control, icon: String, text: String, sub: String, bg: Col
 	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	h.add_child(v)
 	var t := _label(text, 30, Color.WHITE)
-	t.add_theme_font_override("font", preload("res://assets/fonts/InterDisplay-BlackItalic.otf"))
+	t.add_theme_font_override("font", BrushUI.F_BRUSH)
+	t.add_theme_color_override("font_outline_color", BrushUI.INK)
+	t.add_theme_constant_override("outline_size", 10)
 	v.add_child(t)
 	v.add_child(_label(sub, 18, Color(1, 1, 1, 0.7)))
 	return b
@@ -760,14 +934,17 @@ func _modal(title: String) -> Array:
 	root.add_child(shade)
 	var box := PanelContainer.new()
 	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.06, 0.07, 0.1, 0.94)
-	sb.set_corner_radius_all(22)
+	sb.bg_color = Color(0.035, 0.03, 0.035, 0.94)
+	sb.set_corner_radius_all(4)
+	sb.skew = Vector2(0.06, 0)
 	sb.content_margin_left = 40
 	sb.content_margin_right = 40
 	sb.content_margin_top = 26
 	sb.content_margin_bottom = 30
-	sb.border_color = Color(1, 1, 1, 0.08)
-	sb.set_border_width_all(2)
+	sb.border_color = BrushUI.RED
+	sb.set_border_width_all(0)
+	sb.border_width_left = 8
+	sb.border_width_bottom = 4
 	box.add_theme_stylebox_override("panel", sb)
 	var cc := CenterContainer.new()
 	cc.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -786,12 +963,8 @@ func _center(_box: Control) -> void:
 	pass
 
 func _button(parent: Control, text: String, cb: Callable, primary: bool = false) -> Button:
-	var b := Button.new()
-	b.text = text
-	b.custom_minimum_size = Vector2(340, 64)
-	b.add_theme_font_size_override("font_size", 28)
-	b.focus_mode = Control.FOCUS_NONE
-	_style_button(b, Color(0.9, 0.13, 0.16) if primary else Color(0.16, 0.17, 0.22))
+	var b := BrushUI.button(text.to_upper(), "red" if primary else "ink", 32, Vector2(380, 72))
+	b.alignment = HORIZONTAL_ALIGNMENT_CENTER
 	b.pressed.connect(cb)
 	parent.add_child(b)
 	return b
@@ -891,32 +1064,86 @@ func show_game_over(score: int, distance: float, top: float, near: int, earned: 
 		pause_panel.queue_free()
 		pause_panel = null
 	_touches.clear()
-	var m := _modal("NEW BEST!" if is_best else "RUN OVER")
-	over_panel = m[0]
-	var v: VBoxContainer = m[2]
-	var big := _label(_fmt(score), 64, ACCENT)
-	big.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	v.add_child(big)
-	var grid := GridContainer.new()
-	grid.columns = 2
-	grid.add_theme_constant_override("h_separation", 40)
-	grid.add_theme_constant_override("v_separation", 4)
-	v.add_child(grid)
-	for row in [["Best", _fmt(Game.best_score(Game.mode))], ["Distance", "%.2f km" % (distance / 1000.0)],
-			["Top speed", "%d km/h" % int(top)], ["Near misses", str(near)], ["Cash earned", "$%d" % earned],
-			["Gems earned", "+%d  (%d)" % [gems_won, Game.gems]]]:
-		var a := _label(row[0], 24, Color(0.75, 0.78, 0.85))
-		var b := _label(row[1], 24, Color.WHITE)
-		b.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		grid.add_child(a)
-		grid.add_child(b)
-	var sp := Control.new()
-	sp.custom_minimum_size = Vector2(0, 8)
-	v.add_child(sp)
-	_button(v, "Ride Again", func(): world.restart(), true)
-	_button(v, "Main Menu", func(): world.quit_to_menu())
-	_center(m[1])
+	for c in splash_root.get_children():
+		c.queue_free()
+	combo_box.visible = false
+	for c in [pedal_gas, pedal_brake, steer_l, steer_r, gear_up, gear_dn, gear_lbl, pause_btn, retry_btn]:
+		c.visible = false
+	# Lift the crash blackout: the results sit over the scene.
+	if black and black.visible:
+		if _black_tw:
+			_black_tw.kill()
+		crash_lbl.visible = false
+		revive_box.visible = false
+		_black_tw = create_tween()
+		_black_tw.tween_property(black, "modulate:a", 0.0, 0.35)
+		_black_tw.tween_callback(func(): black.visible = false)
+	# Full-screen results in the brush-ink style: strokes on the left, the scene on the right.
+	over_panel = Control.new()
+	over_panel.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.add_child(over_panel)
+	var dim := ColorRect.new()
+	dim.color = Color(0, 0, 0, 0.35)
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	over_panel.add_child(dim)
+	var strokes := TextureRect.new()
+	strokes.texture = BrushUI.MENU_STROKES
+	strokes.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	strokes.stretch_mode = TextureRect.STRETCH_SCALE
+	strokes.set_anchors_preset(Control.PRESET_FULL_RECT)
+	strokes.anchor_right = 0.85
+	strokes.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	over_panel.add_child(strokes)
+	var col := Control.new()
+	col.position = Vector2(40, 18)
+	col.rotation_degrees = -5.0
+	over_panel.add_child(col)
+	var tag := PanelContainer.new()
+	tag.add_theme_stylebox_override("panel", BrushUI.stroke_box("red", 24, 50, 2))
+	tag.add_child(BrushUI.label("RIDE COMPLETE  //", 26, BrushUI.CREAM, BrushUI.F_COMIC))
+	col.add_child(tag)
+	var head := BrushUI.label("NEW RECORD" if is_best else "RUN OVER", 82, BrushUI.CREAM, BrushUI.F_BRUSH, 14)
+	head.position = Vector2(0, 40)
+	col.add_child(head)
+	var big := BrushUI.label(_fmt(score), 118, BrushUI.RED, BrushUI.F_COMIC, 18)
+	big.position = Vector2(10, 140)
+	col.add_child(big)
+	var rows := VBoxContainer.new()
+	rows.position = Vector2(14, 290)
+	rows.add_theme_constant_override("separation", 2)
+	col.add_child(rows)
+	for row in [["TOP SPEED", "%d km/h" % int(top)], ["NEAR PASSES", str(near)],
+			["DISTANCE", "%.2f km" % (distance / 1000.0)], ["BEST", _fmt(Game.best_score(Game.mode))],
+			["EARNED", "$%s   +%d gems" % [_fmt(earned), gems_won]]]:
+		var pc := PanelContainer.new()
+		pc.add_theme_stylebox_override("panel", BrushUI.stroke_box("ink", 30, 70, 0))
+		pc.custom_minimum_size = Vector2(500, 0)
+		var h := HBoxContainer.new()
+		pc.add_child(h)
+		var a_l := BrushUI.label(row[0], 28, BrushUI.CREAM, BrushUI.F_COMIC)
+		a_l.custom_minimum_size = Vector2(200, 0)
+		h.add_child(a_l)
+		h.add_child(BrushUI.label(row[1], 30, BrushUI.RED, BrushUI.F_COMIC))
+		rows.add_child(pc)
+	var btns := VBoxContainer.new()
+	btns.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	btns.position = Vector2(30, -196)
+	btns.rotation_degrees = -4.0
+	btns.add_theme_constant_override("separation", 0)
+	over_panel.add_child(btns)
+	var again := BrushUI.button("RIDE AGAIN  »", "red", 54, Vector2(470, 104))
+	again.pressed.connect(func(): world.restart())
+	btns.add_child(again)
+	var menu := BrushUI.button("MAIN MENU", "ink", 30, Vector2(300, 70))
+	menu.pressed.connect(func(): world.quit_to_menu())
+	btns.add_child(menu)
+	# Slam in.
+	col.modulate.a = 0.0
+	col.position.x -= 120.0
+	var tw := create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(col, "modulate:a", 1.0, 0.25)
+	tw.tween_property(col, "position:x", 40.0, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 # ------------------------------------------------------------------ widgets
 
@@ -930,7 +1157,7 @@ class Pedal extends Control:
 	static var _font: Font
 	static var _font_b: Font
 
-	const GAS_COL := Color(0.25, 0.95, 0.55)
+	const GAS_COL := Color(0.25, 0.95, 0.85)      # teal, as the brush UI accent
 	const BRAKE_COL := Color(1.0, 0.24, 0.2)
 	const NEUTRAL_COL := Color(0.85, 0.9, 1.0)
 

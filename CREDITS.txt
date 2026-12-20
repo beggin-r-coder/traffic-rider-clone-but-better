@@ -8,5 +8,7 @@ Painted art style skies, brush texture and speed streaks, and the Comic/Manga in
 Engine sound recordings - "S1000R Black Widow Exhaust Road Test" by Joe.L85 and "Large backfiring motorbike passes by." by mudflea2 (freesound.org), CC0.
 
 Fonts - Inter by Rasmus Andersson, SIL Open Font License 1.1.
+Brush UI fonts - Permanent Marker by Font Diner (Apache License 2.0) and Bangers by Vernon Adams (SIL Open Font License 1.1), via Google Fonts.
+Brush UI strokes, splatters, slashes and speed burst - original, generated for this game (tools/paint_ui.py).
 
 Second bike (Kestrel 600), rider and traffic car models - supplied by the developer.

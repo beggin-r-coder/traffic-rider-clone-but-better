@@ -766,14 +766,14 @@ func _update_fp_camera(t: Transform3D, dt: float) -> void:
 	# Vibration: road rumble growing with speed, a fine engine buzz growing with revs.
 	var r01 := clampf(rpm / REDLINE, 0.0, 1.0)
 	var cfx := Game.camera_effects
-	var vib := (0.0012 + 0.0045 * clampf(v / 80.0, 0.0, 1.0) + _cam_shake * 0.02) * cfx
+	var vib := (0.0012 + 0.0045 * clampf(v / 80.0, 0.0, 1.0) + 0.003 * clampf((v - 60.0) / 25.0, 0.0, 1.0) + _cam_shake * 0.02) * cfx
 	var sh := _shake_vec(vib)
 	var buzz := 0.0012 * r01 * r01 * (1.0 if throttle > 0.2 else 0.5) * cfx
 	sh += Vector3(sin(_cam_t * 211.0), sin(_cam_t * 263.0 + 0.7), 0.0) * buzz
 	origin += b.x * sh.x + b.y * sh.y
 	camera.global_transform = Transform3D(b.orthonormalized(), origin)
 	# Speed FOV (a little extra past 220 km/h), a dip on upshifts, a punch on near misses.
-	var target_fov := Game.cam_fov + 16.0 * clampf((v - 15.0) / 70.0, 0.0, 1.0) + 5.0 * clampf((v - 61.0) / 25.0, 0.0, 1.0)
+	var target_fov := Game.cam_fov + 18.0 * clampf((v - 15.0) / 70.0, 0.0, 1.0) + 8.0 * clampf((v - 58.0) / 25.0, 0.0, 1.0)
 	_fov = lerpf(_fov, target_fov, 1.0 - exp(-3.0 * dt))
 	camera.fov = _fov + (-_shift_kick * 1.5 + _fov_kick) * cfx
 
@@ -981,7 +981,7 @@ func _update_chase_camera(t: Transform3D, dt: float) -> void:
 	var sh := _shake_vec((_cam_shake * 0.05 + 0.0012 * clampf(v / 80.0, 0.0, 1.0)) * Game.camera_effects)
 	xf.origin += xf.basis.x * sh.x + xf.basis.y * sh.y
 	camera.global_transform = xf
-	var target_fov := 56.0 + 10.0 * clampf((v - 15.0) / 70.0, 0.0, 1.0)
+	var target_fov := 56.0 + 12.0 * clampf((v - 15.0) / 70.0, 0.0, 1.0) + 5.0 * clampf((v - 58.0) / 25.0, 0.0, 1.0)
 	_fov = lerpf(_fov, target_fov, 1.0 - exp(-3.0 * dt))
 	camera.fov = _fov + _fov_kick * 0.5
 

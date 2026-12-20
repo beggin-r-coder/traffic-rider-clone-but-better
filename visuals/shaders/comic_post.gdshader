@@ -25,7 +25,7 @@ uniform float dot_px = 4.0;             // halftone cell size in pixels at 720p
 uniform float hatch_px = 4.5;
 uniform float depth_edge = 0.035;
 uniform float value_edge = 0.33;
-uniform float saturation = 1.2;
+uniform float saturation = 1.38;
 // The screen texture is linear HDR before tonemapping: the pass tonemaps it itself (the engine's AgX, at this
 // exposure) and the environment's tonemapper is set to Linear (scripts/visuals/comic_post.gd).
 // 0 = treat the input as display colour (no environment hooked up yet).
@@ -150,7 +150,7 @@ void fragment() {
 				+ 0.22 * smoothstep(0.6, 0.63, t) + 0.16 * smoothstep(0.84, 0.88, t);
 		float tp = mix(t, tq, 0.7);
 		// Comic lifts the darks a little (printed colour never goes muddy); Manga keeps the values.
-		float tc = mono ? tp : pow(tp, 0.8);
+		float tc = mono ? tp : pow(tp, 0.72);
 		vec3 col = c0 * tc / max(t, 1e-3);
 		float lum = dot(col, LUMA);
 		col = mix(vec3(lum), col, saturation * mix(0.5, 1.0, smoothstep(0.08, 0.45, t)));   // darks less saturated

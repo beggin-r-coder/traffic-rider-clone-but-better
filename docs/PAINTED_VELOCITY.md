@@ -206,3 +206,16 @@ Two more checks used while building the pass: `--ink=-0.5` shows a tone-threshol
 - Outlines come from depth and value only (no normals on the Compatibility renderer), so creases inside one surface are not inked.
 - Dots and hatching are screen-aligned (classic print), so they don't slide with the world.
 - Effects drawn after the pass (rain, flares) are not tonemapped while it is active. They are clamped to white and still look right in the screenshots.
+
+## Brush UI (0.7.0)
+
+The menus and HUD use a red / black / cream brush-ink look that fits the Comic and Manga styles.
+
+- **Kit**: `scripts/ui/brush_ui.gd` (`BrushUI`) has the colours, fonts (Permanent Marker for titles, Bangers for numbers), stroke style boxes, labels and buttons. `tools/paint_ui.py` generates the stroke, splatter, slash, halftone and edge-burst textures in `assets/ui/brush/`.
+- **Home**: brush logo, a red RIDE stroke, ink GARAGE and SETTINGS strokes, and cash and gem pills. Comic and Manga use pre-rendered key art (`assets/ui/menu_bg_comic.jpg`, `menu_bg_manga.jpg`).
+- **Mode select** (testing): RIDE opens it. Pick One-Way, Two-Way or Time Trial, then cycle route, time, weather, camera and style, and press RIDE.
+- **HUD**: brush score plate, an xN combo box with a timer bar, `BrushSpeedo` (slanted rev segments, big speed, gear box), NEAR PASS! / PERFECT PASS! splashes, and a red speed burst at the screen edges above about 190 km/h.
+- **Results**: RIDE COMPLETE screen with the score, NEW RECORD, top speed, near passes, distance, best and earnings, plus RIDE AGAIN and MAIN MENU.
+- **Feel**: the ink pass is more saturated, the camera FOV opens wider at top speed, speed streaks start at 135 km/h, and there is a little extra high-speed shake. Handling and scoring are unchanged (autotests match across styles).
+
+Dev flags: `--menu --modes --shot=` shows mode select, `--fakepass=T` fires a combo splash, and `--overshot=PATH` with `--autotest --crashat=2` shows the results screen.

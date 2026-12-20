@@ -654,6 +654,12 @@ func _step(dt: float) -> void:
 		State.RIDING:
 			run_time += dt
 			_read_input(dt)
+			if Game.has_flag("fakepass") and _sim_time >= float(Game.flag("fakepass")) and combo == 0:
+				# Dev: fake a near pass on a running combo to check the splash UI (--fakepass=T).
+				combo = 7
+				combo_timer = COMBO_WINDOW * 0.7
+				hud.popup("CLOSE CALL  +%d" % 1250, combo)
+				hud.combo_flash()
 			if Game.has_flag("crashat") and run_time >= float(Game.flag("crashat")) and _crash_count == 0 and _gem_revives + _ad_revives == 0:
 				rider.crash("test")
 		State.CRASHED, State.OVER:
@@ -943,6 +949,12 @@ func _game_over() -> void:
 	var gems_won := Game.gems_for_run(rider.distance, int(score) > Game.best_score(Game.mode))
 	var is_best := Game.submit_run(Game.mode, int(score), rider.distance, earned, gems_won)
 	hud.show_game_over(int(score), rider.distance, top_speed, near_misses, earned, is_best, gems_won)
+	if Game.has_flag("overshot"):
+		# Dev: screenshot the results screen (--overshot=PATH) and quit.
+		await get_tree().create_timer(0.9).timeout
+		await Game.save_shot(String(Game.flag("overshot")))
+		get_tree().quit()
+		return
 	if autopilot:
 		print("[autotest] game_over score=%d dist=%.0f top=%.0f near=%d earned=%d best=%s" % [int(score), rider.distance, top_speed, near_misses, earned, str(is_best)])
 		if _until <= 0.0 or Game.harness_time < _until:

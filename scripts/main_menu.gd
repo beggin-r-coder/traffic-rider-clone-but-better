@@ -43,6 +43,8 @@ func _ready() -> void:
 				_select_tab(int(Game.flag("tab", "0")))
 		if Game.has_flag("garage"):
 			_show_garage(true)
+		if Game.has_flag("modes"):
+			_set_page("modes")
 		await get_tree().create_timer(float(Game.flag("at", "1.0"))).timeout
 		await Game.save_shot(String(Game.flag("shot")))
 		get_tree().quit()
@@ -182,6 +184,10 @@ var _route_btn: Button
 var _time_btn: Button
 var _weather_btn: Button
 var _tab_pages: Array[Control] = []
+var mode_page: Control
+var _mode_cards: Array[PanelContainer] = []
+var _mode_best: Array[Label] = []
+var _setup_vals := {}           # setup row name -> value Label
 var _tab_btns: Array[Button] = []
 
 func _build_ui() -> void:
@@ -217,32 +223,50 @@ func _build_ui() -> void:
 	home.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	safe.add_child(home)
 
+	# --- left: ink strokes behind the logo and the menu (brush-ink style) ---
+	var strokes := TextureRect.new()
+	strokes.texture = BrushUI.MENU_STROKES
+	strokes.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	strokes.stretch_mode = TextureRect.STRETCH_SCALE
+	strokes.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	strokes.set_anchors_preset(Control.PRESET_FULL_RECT)
+	strokes.anchor_right = 0.75
+	ui.add_child(strokes)
+	ui.move_child(strokes, _shade.get_index() + 1)
+	var half := BrushUI.tex(BrushUI.HALFTONE, Vector2.ZERO, Vector2(300, 300), 0.0, Color(1, 1, 1, 0.55))
+	half.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	half.position = Vector2(0, -300)
+	half.anchor_top = 1.0
+	half.anchor_bottom = 1.0
+	ui.add_child(half)
+	ui.move_child(half, strokes.get_index() + 1)
+
 	# --- top left: logo ---
-	var logo := VBoxContainer.new()
-	logo.set_anchors_preset(Control.PRESET_TOP_LEFT)
-	logo.add_theme_constant_override("separation", -14)
+	var logo := Control.new()
+	logo.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	logo.position = Vector2(6, -6)
+	logo.rotation_degrees = -7.0
 	home.add_child(logo)
-	var l1 := _text("THROTTLE", F_LOGO, 64, Color.WHITE)
-	var l2 := _text("RUSH", F_LOGO, 64, RED)
+	var l1 := BrushUI.label("THROTTLE", 92, BrushUI.CREAM, null, 4, BrushUI.CREAM)
 	logo.add_child(l1)
+	var l2 := BrushUI.label("RUSH", 92, BrushUI.RED, null, 12, BrushUI.INK)
+	l2.position = Vector2(170, 82)
 	logo.add_child(l2)
-	var tag := _text("HIGHWAY   ×   TRAFFIC   ×   300 KM/H", F_SUB, 15, Color(1, 1, 1, 0.75))
-	tag.add_theme_constant_override("outline_size", 0)
-	var tagbox := MarginContainer.new()
-	tagbox.add_theme_constant_override("margin_top", 18)
-	tagbox.add_theme_constant_override("margin_left", 6)
-	tagbox.add_child(tag)
-	logo.add_child(tagbox)
+	var tagbar := PanelContainer.new()
+	tagbar.add_theme_stylebox_override("panel", BrushUI.stroke_box("ink", 26, 44, 4))
+	tagbar.position = Vector2(4, 196)
+	tagbar.add_child(BrushUI.label("HIGHWAY  ×  TRAFFIC  ×  300 KM/H", 17, BrushUI.CREAM, BrushUI.F_COMIC))
+	logo.add_child(tagbar)
 
 	# --- top right: cash + settings ---
 	var top := HBoxContainer.new()
 	top.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 	top.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-	top.add_theme_constant_override("separation", 14)
+	top.add_theme_constant_override("separation", 6)
 	top.alignment = BoxContainer.ALIGNMENT_END
 	home.add_child(top)
 	var pill := PanelContainer.new()
-	pill.add_theme_stylebox_override("panel", _box(Color(0, 0, 0, 0.45), 26, Color(1, 1, 1, 0.12), 1, 18, 8))
+	pill.add_theme_stylebox_override("panel", BrushUI.stroke_box("ink", 30, 46, 6))
 	var ph := HBoxContainer.new()
 	ph.add_theme_constant_override("separation", 10)
 	pill.add_child(ph)
@@ -250,11 +274,11 @@ func _build_ui() -> void:
 	coin.kind = "coin"
 	coin.custom_minimum_size = Vector2(28, 28)
 	ph.add_child(coin)
-	cash_lbl = _text("", F_BTN, 24, Color.WHITE)
+	cash_lbl = BrushUI.label("", 30, BrushUI.CREAM, BrushUI.F_COMIC)
 	ph.add_child(cash_lbl)
 	top.add_child(pill)
 	var gpill := PanelContainer.new()
-	gpill.add_theme_stylebox_override("panel", _box(Color(0, 0, 0, 0.45), 26, Color(1, 1, 1, 0.12), 1, 18, 8))
+	gpill.add_theme_stylebox_override("panel", BrushUI.stroke_box("ink", 30, 46, 6))
 	var gh := HBoxContainer.new()
 	gh.add_theme_constant_override("separation", 10)
 	gpill.add_child(gh)
@@ -262,56 +286,35 @@ func _build_ui() -> void:
 	gem.kind = "gem"
 	gem.custom_minimum_size = Vector2(28, 28)
 	gh.add_child(gem)
-	gem_lbl = _text("", F_BTN, 24, Color.WHITE)
+	gem_lbl = BrushUI.label("", 30, BrushUI.TEAL, BrushUI.F_COMIC)
 	gh.add_child(gem_lbl)
 	top.add_child(gpill)
-	var gear := _icon_button("gear", 52)
-	gear.pressed.connect(func(): _show_settings(true))
-	top.add_child(gear)
 
-	# --- right: menu column ---
+	# --- left: menu column (big brush strokes) ---
 	var col := VBoxContainer.new()
-	col.anchor_left = 1.0
-	col.anchor_right = 1.0
 	col.anchor_top = 0.5
 	col.anchor_bottom = 0.5
-	col.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	col.offset_top = -40
+	col.position.x = 0
 	col.grow_vertical = Control.GROW_DIRECTION_BOTH
-	col.add_theme_constant_override("separation", 12)
+	col.add_theme_constant_override("separation", 4)
+	col.rotation_degrees = -4.0
 	home.add_child(col)
-	var ride := _menu_button("RIDE", "play", true)
-	ride.pressed.connect(_start)
+	var ride := BrushUI.button("»  RIDE", "red", 70, Vector2(500, 126))
+	ride.pressed.connect(func(): _set_page("modes"))
 	col.add_child(ride)
-	col.add_child(_spacer(4))
-	var gar := _menu_button("GARAGE", "bike", false)
+	var gar := BrushUI.button("GARAGE", "ink", 40, Vector2(380, 82))
 	gar.pressed.connect(func(): _show_garage(true))
 	col.add_child(gar)
-	_route_btn = _menu_button("", "pin", false)
-	_route_btn.pressed.connect(func():
-		Game.route = (Game.route + 1) % Game.ROUTE_NAMES.size()
-		Game.save()
-		_update_ride_setup())
-	col.add_child(_route_btn)
-	_mode_btn = _menu_button("", "road", false)
-	_mode_btn.pressed.connect(func(): _select_mode((Game.mode + 1) % Game.MODE_NAMES.size()))
-	col.add_child(_mode_btn)
-	_time_btn = _menu_button("", "sun", false)
-	_time_btn.pressed.connect(func(): _select_time((Game.time_of_day + 1) % Game.TIME_NAMES.size()))
-	col.add_child(_time_btn)
-	_weather_btn = _menu_button("", "cloud", false)
-	_weather_btn.pressed.connect(func():
-		Game.rain = not Game.rain
-		Game.save()
-		_update_ride_setup())
-	col.add_child(_weather_btn)
-	# Width follows the screen (narrow phones / tablets) within limits.
-	var size_col := func():
-		var w: float = clampf(ui.size.x * 0.34, 340.0, 500.0)
-		for b in col.get_children():
-			if b is Control:
-				(b as Control).custom_minimum_size.x = w
-	ui.resized.connect(size_col)
-	size_col.call_deferred()
+	var setb := BrushUI.button("SETTINGS", "ink", 40, Vector2(380, 82))
+	setb.pressed.connect(func(): _show_settings(true))
+	col.add_child(setb)
+	_add_btn_icon(gar, "bike")
+	_add_btn_icon(setb, "gear")
+	for bb in [gar, setb]:
+		bb.add_theme_stylebox_override("normal", BrushUI.stroke_box("ink", 92, 60, 8))
+		bb.add_theme_stylebox_override("hover", BrushUI.stroke_box("ink", 92, 60, 8, Color(1.6, 1.4, 1.4)))
+		bb.add_theme_stylebox_override("pressed", BrushUI.stroke_box("ink", 98, 54, 8, Color(2.0, 1.6, 1.6)))
 
 	# --- bottom: best results + credit ---
 	var bottom := HBoxContainer.new()
@@ -323,7 +326,7 @@ func _build_ui() -> void:
 	trophy.kind = "trophy"
 	trophy.custom_minimum_size = Vector2(26, 26)
 	bottom.add_child(trophy)
-	best_lbl = _text("", F_SUB, 17, Color(1, 1, 1, 0.85))
+	best_lbl = BrushUI.label("", 24, BrushUI.CREAM, BrushUI.F_COMIC)
 	bottom.add_child(best_lbl)
 	var fill := Control.new()
 	fill.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -334,6 +337,7 @@ func _build_ui() -> void:
 
 	_build_settings(safe)
 	_build_garage(safe)
+	_build_modes(safe)
 	bike.set_paint(Game.bike_color)
 	_select_mode(Game.mode)
 	_select_time(Game.time_of_day)
@@ -495,6 +499,8 @@ func _money(v: int) -> String:
 	return s + out
 
 func _update_ride_setup() -> void:
+	if mode_page:
+		_refresh_modes()
 	if _mode_btn == null:
 		return
 	_route_btn.text = "ROUTE   " + String(Game.ROUTE_NAMES[Game.route]).to_upper()
@@ -651,6 +657,10 @@ func _about_text() -> String:
 	var fl := FileAccess.open("res://assets/fonts/LICENSE-Inter.txt", FileAccess.READ)
 	if fl:
 		t += "[b]Font license (Inter)[/b]\n" + fl.get_as_text().replace("[", "[lb]") + "\n"
+	for lf in [["Bangers", "res://assets/fonts/OFL-Bangers.txt"], ["Permanent Marker", "res://assets/fonts/LICENSE-PermanentMarker.txt"]]:
+		var fx := FileAccess.open(lf[1], FileAccess.READ)
+		if fx:
+			t += "[b]Font license (%s)[/b]\n" % lf[0] + fx.get_as_text().replace("[", "[lb]") + "\n"
 	t += "[b]Engine[/b]\nThis game uses the Godot Engine (godotengine.org), available under the following license:\n\n"
 	t += Engine.get_license_text().replace("[", "[lb]") + "\n"
 	t += "[b]Third-party components in the engine[/b]\n"
@@ -927,6 +937,10 @@ func _build_garage(parent: Control) -> void:
 
 func _set_page(p: String) -> void:
 	home.visible = p == "home"
+	if mode_page:
+		mode_page.visible = p == "modes"
+		if p == "modes":
+			_refresh_modes()
 	settings_panel.visible = p == "settings"
 	garage_panel.visible = p == "garage"
 	# The key art covers the 3D showroom except in the garage (no 3D rendering behind it).
@@ -1123,12 +1137,153 @@ func _apply_menu_style() -> void:
 	if old:
 		old.free()
 	ComicPost.attach(cam)
-	# The home-screen key art gets the same print look in 2D.
+	# The home-screen key art: Comic and Manga have their own renders of the game in that style;
+	# anything else gets the same print look in 2D.
 	if bg:
-		if Game.art_style >= 2:
+		var key := "res://assets/ui/menu_bg_%s.jpg" % ["", "", "comic", "manga"][Game.art_style]
+		if Game.art_style >= 2 and ResourceLoader.exists(key):
+			bg.texture = load(key)
+			bg.material = null
+		elif Game.art_style >= 2:
 			var m := ShaderMaterial.new()
 			m.shader = load("res://visuals/shaders/comic_2d.gdshader")
 			m.set_shader_parameter("mono", Game.art_style == 3)
 			bg.material = m
 		else:
+			bg.texture = load("res://assets/ui/menu_bg.jpg") if ResourceLoader.exists("res://assets/ui/menu_bg.jpg") else null
 			bg.material = null
+
+# ------------------------------------------------------------------ mode select (testing)
+
+const MODE_BLURB := [
+	"Traffic flows with you.\nSplit lanes, chain near passes.",
+	"Oncoming lanes.\nRide against traffic for x2.",
+	"Beat the clock.\nCheckpoints add time.",
+]
+
+## Brush icon on the left of a stroke button.
+func _add_btn_icon(b: Button, icon: String) -> void:
+	var ic := MenuIcon.new()
+	ic.kind = icon
+	ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ic.set_anchors_preset(Control.PRESET_CENTER_LEFT)
+	ic.size = Vector2(34, 34)
+	ic.position = Vector2(42, -17)
+	b.add_child(ic)
+
+## Mode select: pick a mode card, set route / time / weather / camera / art style, RIDE.
+func _build_modes(parent: Control) -> void:
+	mode_page = Control.new()
+	mode_page.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	mode_page.visible = false
+	parent.add_child(mode_page)
+	var title := Control.new()
+	title.rotation_degrees = -5.0
+	title.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	mode_page.add_child(title)
+	title.add_child(BrushUI.label("SELECT", 70, BrushUI.CREAM, null, 3, BrushUI.CREAM))
+	var t2 := BrushUI.label("MODE", 70, BrushUI.RED, null, 10, BrushUI.INK)
+	t2.position = Vector2(300, 0)
+	title.add_child(t2)
+	var tag := PanelContainer.new()
+	tag.add_theme_stylebox_override("panel", BrushUI.stroke_box("red", 24, 40, 2))
+	tag.add_child(BrushUI.label("TEST BUILD  ·  PICK & RIDE", 18, BrushUI.CREAM, BrushUI.F_COMIC))
+	tag.position = Vector2(8, 96)
+	title.add_child(tag)
+
+	# Mode cards.
+	var cards := HBoxContainer.new()
+	cards.set_anchors_preset(Control.PRESET_CENTER)
+	cards.add_theme_constant_override("separation", 18)
+	cards.position = Vector2(-570, -170)
+	mode_page.add_child(cards)
+	for i in Game.MODE_NAMES.size():
+		var card := PanelContainer.new()
+		card.custom_minimum_size = Vector2(360, 210)
+		card.rotation_degrees = -3.0
+		var v := VBoxContainer.new()
+		v.add_theme_constant_override("separation", 2)
+		v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		card.add_child(v)
+		v.add_child(BrushUI.label(String(Game.MODE_NAMES[i]).to_upper(), 50, BrushUI.CREAM, BrushUI.F_COMIC))
+		var d := BrushUI.label(MODE_BLURB[i], 19, Color(1, 1, 1, 0.82), BrushUI.F_COMIC)
+		v.add_child(d)
+		var best := BrushUI.label("", 26, BrushUI.TEAL, BrushUI.F_COMIC)
+		v.add_child(best)
+		_mode_best.append(best)
+		var hit := Button.new()
+		hit.flat = true
+		hit.focus_mode = Control.FOCUS_NONE
+		hit.set_anchors_preset(Control.PRESET_FULL_RECT)
+		for st in ["normal", "hover", "pressed", "focus"]:
+			hit.add_theme_stylebox_override(st, StyleBoxEmpty.new())
+		var idx := i
+		hit.pressed.connect(func(): _select_mode(idx))
+		card.add_child(hit)
+		cards.add_child(card)
+		_mode_cards.append(card)
+
+	# Ride setup rows (tap to cycle).
+	var rows := HBoxContainer.new()
+	rows.set_anchors_preset(Control.PRESET_CENTER)
+	rows.position = Vector2(-560, 100)
+	rows.add_theme_constant_override("separation", 10)
+	mode_page.add_child(rows)
+	var defs := [
+		["ROUTE", func():
+			Game.route = (Game.route + 1) % Game.ROUTE_NAMES.size()],
+		["TIME", func(): Game.time_of_day = (Game.time_of_day + 1) % Game.TIME_NAMES.size()],
+		["WEATHER", func(): Game.rain = not Game.rain],
+		["CAMERA", func(): Game.view = Game.View.CHASE if Game.view == Game.View.FIRST_PERSON else Game.View.FIRST_PERSON],
+		["STYLE", func():
+			Game.art_style = (Game.art_style + 1) % Game.ART_STYLE_NAMES.size()
+			_apply_menu_style()],
+	]
+	for dfn in defs:
+		var cell := VBoxContainer.new()
+		cell.add_theme_constant_override("separation", -6)
+		cell.add_child(BrushUI.label(dfn[0], 18, Color(1, 1, 1, 0.75), BrushUI.F_COMIC))
+		var b := BrushUI.button("", "ink", 28, Vector2(214, 64))
+		var cb: Callable = dfn[1]
+		b.pressed.connect(func():
+			cb.call()
+			Game.save()
+			_refresh_modes())
+		cell.add_child(b)
+		_setup_vals[dfn[0]] = b
+		rows.add_child(cell)
+
+	# Back / ride.
+	var back := BrushUI.button("‹  BACK", "ink", 34, Vector2(240, 76))
+	back.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	back.position = Vector2(0, -86)
+	back.pressed.connect(func(): _set_page("home"))
+	mode_page.add_child(back)
+	var go := BrushUI.button("RIDE  »", "red", 64, Vector2(440, 116))
+	go.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	go.position = Vector2(-450, -124)
+	go.rotation_degrees = -4.0
+	go.pressed.connect(_start)
+	mode_page.add_child(go)
+
+func _refresh_modes() -> void:
+	if mode_page == null:
+		return
+	for i in _mode_cards.size():
+		var on := i == Game.mode
+		var card := _mode_cards[i]
+		card.add_theme_stylebox_override("panel", BrushUI.stroke_box("red_rim" if on else "ink", 44, 60, 22))
+		card.scale = Vector2(1.06, 1.06) if on else Vector2.ONE
+		card.pivot_offset = card.custom_minimum_size * 0.5
+		card.modulate = Color.WHITE if on else Color(1, 1, 1, 0.85)
+		_mode_best[i].text = "BEST  %s" % _money(Game.best_score(i))
+	var weather := ("SNOW" if Game.route == Game.Route.SNOW else "RAIN") if Game.rain else "CLEAR"
+	var vals := {
+		"ROUTE": String(Game.ROUTE_NAMES[Game.route]),
+		"TIME": String(Game.TIME_NAMES[Game.time_of_day]),
+		"WEATHER": weather,
+		"CAMERA": "COCKPIT" if Game.view == Game.View.FIRST_PERSON else "CHASE",
+		"STYLE": String(Game.ART_STYLE_NAMES[Game.art_style]),
+	}
+	for k in vals:
+		(_setup_vals[k] as Button).text = String(vals[k]).to_upper()
