@@ -219,3 +219,14 @@ The menus and HUD use a red / black / cream brush-ink look that fits the Comic a
 - **Feel**: the ink pass is more saturated, the camera FOV opens wider at top speed, speed streaks start at 135 km/h, and there is a little extra high-speed shake. Handling and scoring are unchanged (autotests match across styles).
 
 Dev flags: `--menu --modes --shot=` shows mode select, `--fakepass=T` fires a combo splash, and `--overshot=PATH` with `--autotest --crashat=2` shows the results screen.
+
+## 3D roadside trees (0.7.1)
+
+Near trees are real 3D meshes; the baked impostors now only fill the distance.
+
+- **Assets**: `tools/paint_foliage.py` cuts leaves and twigs out of Poly Haven (CC0) leaf sheets and composes a 2048 px foliage atlas: fir branch sprays, broadleaf clumps, feathery fronds, a fir crown, a bush clump, and a tiling bark cell.
+- **Trees**: `scripts/tree_gen.gd` (`TreeGen`) generates firs (whorls of drooping sprays plus a crossed crown), young firs, broadleaves, coastal trees (forked trunk, several canopy lobes) and bush-trees. Each is 230-660 triangles, made at load in a few milliseconds. Foliage normals point out of the canopy volume, so a tree shades as one mass. Each impostor species maps to a generator and a scale.
+- **Shader**: `shaders/tree.gdshader` uses one surface and one material per tree group (bark has negative UVs and tiles in its own atlas cell). It does alpha-cut foliage with mip coverage boost, wind sway and flutter, per-tree colour variation, backlight, and frost on the snow route (an `instance uniform`). Per-vertex data lives in UV2 because vertex colours don't reach MultiMesh instances reliably on the Compatibility renderer.
+- **Range**: 3D within 75 m (Medium) or 140 m (High/Ultra); Low keeps impostors only. The switch is per 40 m chunk via visibility ranges with a 6 m margin. `--trees3d=N` overrides the range.
+- **Budget**: about 10 draw calls per chunk (5 generators x 2 variants). Roughly 150-200k triangles in view at High on the forest route. This was estimated from the counts, not measured on a phone.
+- **Grade**: in Comic, the road's Painted asphalt is now neutral charcoal and the shadow LUT and ambient are mostly neutral, so the road no longer turns blue.

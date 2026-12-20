@@ -254,6 +254,8 @@ static func build_chunk(road: Road, route: int, s0: float, s1: float, rng: Rando
 				[3.0, 10.0, 4.0, [["island_tree_02_LOD0", 0.9, 1.4], ["searsia_lucida_a_LOD0", 1.0, 1.6], ["tree_small_02_LOD0", 1.1, 1.6], ["pine_sapling_small_a", 2.5, 4.0]]],
 				[10.0, 30.0, 4.5, [["island_tree_02_LOD0", 1.1, 1.7], ["tree_small_02_LOD0", 1.3, 1.9], ["searsia_lucida_a_LOD0", 1.3, 1.8]]],
 				[30.0, 60.0, 6.0, [["island_tree_02_LOD0", 1.3, 1.9], ["tree_small_02_LOD0", 1.5, 2.1]]],
+				# Shrubs scattered over the hillside so it never reads as bare ground.
+				[6.0, 55.0, 3.2, [["searsia_lucida_a_LOD0", 0.6, 1.0], ["searsia_lucida_a_LOD0", 0.8, 1.3]]],
 			]
 			root.add_child(Vegetation.build_chunk(road, s0, s1, rng, [0.55, 0.85, 1.0][quality], quality > 0,
 					{"rows": rows, "sides": [-1.0], "undergrowth": true, "grass": true, "wall": false}))

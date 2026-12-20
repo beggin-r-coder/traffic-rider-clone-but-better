@@ -194,7 +194,7 @@ void fragment() {
 			// Comic: flat colour, tinted halftone in the mid-darks, ink hatching in the deep shadows.
 			// Split tone like a printed colour comic: teal shadows, warm lights.
 			float lt = smoothstep(0.15, 0.75, t);
-			col *= mix(vec3(0.8, 1.02, 0.92), vec3(1.06, 1.0, 0.9), lt);
+			col *= mix(vec3(0.88, 1.0, 0.95), vec3(1.06, 1.0, 0.9), lt);
 			outc = mix(col, col * shade_tint * 1.4, dots * 0.6);
 			outc = mix(outc, ink, hatch * 0.7);
 			outc = mix(outc, ink, edge);

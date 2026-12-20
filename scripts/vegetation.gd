@@ -119,6 +119,7 @@ static func _variants(kind: String) -> Array:
 static func set_tint(c: Color) -> void:
 	ensure_loaded()
 	material.set_shader_parameter("tint", c)
+	TreeGen.set_tint(c)
 
 ## Builds the vegetation for one chunk. `road` provides point()/terrain_offset().
 ## `opts` (other routes): rows (tree rows like ROWS), sides ([-1, 1]), undergrowth / grass / wall (bool).
@@ -128,7 +129,8 @@ static func build_chunk(road: Road, s0: float, s1: float, rng: RandomNumberGener
 	var sides: Array = opts.get("sides", [-1.0, 1.0])
 	var rows: Array = opts.get("rows", ROWS)
 	if not rows.is_empty() and not Game.has_flag("x_notrees"):
-		root.add_child(_trees(road, s0, s1, rng, density, shadows and not Game.has_flag("x_notreeshadow"), rows, sides))
+		for n in _trees(road, s0, s1, rng, density, shadows and not Game.has_flag("x_notreeshadow"), rows, sides):
+			root.add_child(n)
 	if opts.get("undergrowth", true) and not Game.has_flag("x_noug"):
 		for n in _undergrowth(road, s0, s1, rng, density, sides):
 			root.add_child(n)
@@ -138,7 +140,16 @@ static func build_chunk(road: Road, s0: float, s1: float, rng: RandomNumberGener
 		root.add_child(_wall(road, s0, s1))
 	return root
 
-static func _trees(road: Road, s0: float, s1: float, rng: RandomNumberGenerator, density: float, shadows: bool, rows: Array = ROWS, sides: Array = [-1.0, 1.0]) -> MultiMeshInstance3D:
+## Distance (m) out to which trees are real 3D meshes (TreeGen); impostors take over beyond it.
+## 0 = impostors only (Low scenery detail). --trees3d=N overrides.
+static func near_range() -> float:
+	if Game.has_flag("trees3d"):
+		return float(Game.flag("trees3d"))
+	return [0.0, 75.0, 140.0][clampi(Game.scenery_detail, 0, 2)]
+
+static func _trees(road: Road, s0: float, s1: float, rng: RandomNumberGenerator, density: float, shadows: bool, rows: Array = ROWS, sides: Array = [-1.0, 1.0]) -> Array:
+	var near := near_range()
+	var groups := {}          # "species:variant" -> [xforms, customs]
 	var xforms: Array[Transform3D] = []
 	var customs: Array[Color] = []
 	var atlas_h: float = _meta["atlas_h"]
@@ -155,11 +166,21 @@ static func _trees(road: Road, s0: float, s1: float, rng: RandomNumberGenerator,
 				var d: float = side * (Road.RAIL_D + e)
 				var sc: float = rng.randf_range(pick[1], pick[2])
 				var p := road.point(s, d, road.terrain_offset(s, d) - 0.1 * sc)
-				var b := Basis(Vector3.UP, rng.randf() * TAU) * Basis.from_scale(Vector3(sp["world_w"] * sc, sp["world_h"] * sc, sp["world_w"] * sc))
+				var rot := rng.randf() * TAU
+				var b := Basis(Vector3.UP, rot) * Basis.from_scale(Vector3(sp["world_w"] * sc, sp["world_h"] * sc, sp["world_w"] * sc))
 				xforms.append(Transform3D(b, p))
 				var kind := 0.0 if String(sp["kind"]).contains("conifer") else 1.0
-				customs.append(Color(float(sp["row_y"]) / atlas_h, float(sp["row_h"]) / atlas_h, kind + rng.randf() * 0.999,
+				var rnd := rng.randf() * 0.999
+				customs.append(Color(float(sp["row_y"]) / atlas_h, float(sp["row_h"]) / atlas_h, kind + rnd,
 						float(sp.get("depth_range", sp["world_w"])) / float(sp["world_w"])))
+				if near > 0.0 and TreeGen.has_species(pick[0]):
+					# Variant from the position, so the chunk's random sequence is unchanged.
+					var key := "%s:%d" % [TreeGen.generator(pick[0]), absi(int(p.x * 7.31 + p.z * 3.17)) % TreeGen.VARIANTS]
+					if not groups.has(key):
+						groups[key] = [[], []]
+					var ts := sc * TreeGen.scale_of(pick[0])
+					groups[key][0].append(Transform3D(Basis(Vector3.UP, rot) * Basis.from_scale(Vector3.ONE * ts), p))
+					groups[key][1].append(Color(rnd, 0, 0, 0))
 				lo = lo.min(p)
 				hi = hi.max(p + Vector3.UP * sp["world_h"] * sc)
 				s += spacing * rng.randf_range(0.7, 1.3)
@@ -175,8 +196,35 @@ static func _trees(road: Road, s0: float, s1: float, rng: RandomNumberGenerator,
 	mmi.multimesh = mm
 	mmi.material_override = material
 	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadows else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	mmi.custom_aabb = AABB(lo - Vector3(8, 1, 8), (hi - lo) + Vector3(16, 4, 16))
-	return mmi
+	var aabb := AABB(lo - Vector3(8, 1, 8), (hi - lo) + Vector3(16, 4, 16))
+	mmi.custom_aabb = aabb
+	var out := [mmi]
+	if groups.is_empty():
+		return out
+	# Near: real 3D trees; far: the impostors. Same AABB, so both switch at the same distance.
+	mmi.visibility_range_begin = near
+	mmi.visibility_range_begin_margin = 6.0
+	for key in groups:
+		var parts := String(key).split(":")
+		var g: Array = groups[key]
+		var tm := MultiMesh.new()
+		tm.transform_format = MultiMesh.TRANSFORM_3D
+		tm.use_custom_data = true
+		tm.mesh = TreeGen.mesh(parts[0], int(parts[1]))
+		tm.instance_count = g[0].size()
+		for i in g[0].size():
+			tm.set_instance_transform(i, g[0][i])
+			tm.set_instance_custom_data(i, g[1][i])
+		var t := MultiMeshInstance3D.new()
+		t.multimesh = tm
+		t.custom_aabb = aabb
+		t.visibility_range_end = near
+		t.visibility_range_end_margin = 6.0
+		t.cast_shadow = mmi.cast_shadow
+		if Game.route == Game.Route.SNOW:
+			t.set_instance_shader_parameter("snow", 1.0)
+		out.append(t)
+	return out
 
 static func _undergrowth(road: Road, s0: float, s1: float, rng: RandomNumberGenerator, density: float, sides: Array = [-1.0, 1.0]) -> Array:
 	var per_mesh := {}

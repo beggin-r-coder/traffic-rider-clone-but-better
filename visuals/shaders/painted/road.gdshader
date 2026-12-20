@@ -74,9 +74,9 @@ void fragment() {
 	nrm_b = vec3(1.0 - nrm_b.g, nrm_b.r, nrm_b.b);
 	vec3 nrm = mix(nrm_a, nrm_b, mix_ab);
 #ifdef PAINTED
-	// Painted style only (never compiled into the original shader): a flat, cool asphalt colour
+	// Painted style only (never compiled into the original shader): a flat charcoal asphalt colour
 	// keeping a quarter of the scanned grain, softer normals, no crack detail fighting the art.
-	alb = mix(vec3(0.3, 0.31, 0.38), alb, 0.22);
+	alb = mix(vec3(0.3, 0.3, 0.315), alb, 0.22);
 	nrm = mix(nrm, vec3(0.5, 0.5, 1.0), 0.7);
 	arm.g = mix(arm.g, 0.75, 0.5);
 #endif

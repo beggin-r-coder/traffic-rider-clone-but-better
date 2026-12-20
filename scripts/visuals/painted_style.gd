@@ -300,11 +300,17 @@ static func grade_environment(env: Environment, tod: int, rain: bool) -> void:
 			sat = 1.0
 	if rain:
 		sat *= 0.92
+	var g0 = Engine.get_main_loop().root.get_node_or_null("/root/Game")
+	if g0 and int(g0.art_style) == 2:
+		# Comic: near-neutral darks so asphalt stays charcoal, not violet-blue, under the ink.
+		cool = cool.lerp(Color(0.5, 0.5, 0.53), 0.7)
 	env.adjustment_color_correction = _make_lut(warm, cool, sat, lift)
 	# Painted fill light: the shadow side takes a chosen palette colour (mostly), not the raw
 	# radiance of the bright illustrated sky, so shadows stay deep and coloured.
 	var p := palette(tod, rain)
 	env.ambient_light_color = p["ambient"]
+	if g0 and int(g0.art_style) == 2:
+		env.ambient_light_color = (p["ambient"] as Color).lerp(Color(0.5, 0.52, 0.5), 0.55)
 	env.ambient_light_sky_contribution = 0.3
 	env.ambient_light_energy *= float(p["amb_e"])
 	# Tonemapping: ACES shifts the hues of the painted palette; AgX / linear keep them.
