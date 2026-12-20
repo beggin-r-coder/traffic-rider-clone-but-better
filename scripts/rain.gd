@@ -171,7 +171,7 @@ func _build_reflection() -> void:
 	refl_vp.positional_shadow_atlas_size = 0
 	add_child(refl_vp)
 	refl_cam = Camera3D.new()
-	refl_cam.cull_mask = 0xFFFFF & ~RAIN_LAYER & ~Road.GROUND_LAYER & ~Road.NO_REFLECT_LAYER
+	refl_cam.cull_mask = 0xFFFFF & ~RAIN_LAYER & ~Road.GROUND_LAYER & ~Road.NO_REFLECT_LAYER & ~ComicPost.LAYER
 	# The mirror image is blurred by the wet asphalt: lower-detail meshes are indistinguishable there.
 	refl_vp.mesh_lod_threshold = 6.0
 	refl_vp.add_child(refl_cam)

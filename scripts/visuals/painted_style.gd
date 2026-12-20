@@ -319,10 +319,18 @@ static func grade_environment(env: Environment, tod: int, rain: bool) -> void:
 			env.tonemap_mode = Environment.TONE_MAPPER_ACES
 		_:
 			env.tonemap_mode = Environment.TONE_MAPPER_AGX
-	if g and g.has_flag("pv_exp"):
-		env.tonemap_exposure = float(g.flag("pv_exp", "1"))
 	env.adjustment_saturation = 1.0
 	env.adjustment_contrast = 1.04
+	# Comic: brighter, punchier print (flat colour reads better a step lighter under the ink).
+	if g and int(g.art_style) == 2:
+		env.tonemap_exposure *= 1.25
+		env.adjustment_contrast = 1.1
+	# Manga is black ink on paper: no colour grade after the ink pass (it would tint the paper).
+	if g and int(g.art_style) == 3:
+		env.adjustment_color_correction = null
+		env.adjustment_contrast = 1.0
+	if g and g.has_flag("pv_exp"):
+		env.tonemap_exposure = float(g.flag("pv_exp", "1"))
 
 static func _make_lut(warm: Color, cool: Color, sat: float, lift: float) -> ImageTexture3D:
 	const N := 16

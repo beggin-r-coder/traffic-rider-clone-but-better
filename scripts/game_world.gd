@@ -169,9 +169,10 @@ func _ready() -> void:
 		_setup_rain()
 	# Art style layer (docs/PAINTED_VELOCITY.md): Painted converts materials as nodes appear;
 	# Original puts back anything a previous Painted run changed.
-	if Game.art_style == 1:
+	if Game.art_style >= 1:
 		painted = PaintedStyle.new()
 		add_child(painted)
+		ComicPost.attach(rider.camera)
 	else:
 		PaintedStyle.restore_all()
 	if Game.mode == Game.Mode.TIME_TRIAL:
@@ -343,7 +344,7 @@ func _build_environment() -> void:
 		sun_energy *= 0.4
 		amb_energy *= 1.25
 		sky_mat.set_shader_parameter("sun_boost", 0.2)
-	if Game.art_style == 1:
+	if Game.art_style >= 1:
 		PaintedStyle.tune_sky(sky_mat, tod)
 	var rot: float = desired_az - (float(info["sun_u"]) - 0.5) * TAU
 	sky_mat.set_shader_parameter("rotation", rot)
@@ -408,7 +409,7 @@ func _build_environment() -> void:
 		sun.basis = Basis.looking_at(Vector3(0.15, -1.0, 0.25).normalized(), Vector3.FORWARD)
 		sun.light_energy = 0.25 if night_r else 1.0
 		sun.light_color = Color(0.86, 0.9, 1.0)
-	if Game.art_style == 1:
+	if Game.art_style >= 1:
 		PaintedStyle.grade_environment(env, tod, Game.rain)
 		PaintedStyle.apply_globals(tod, Game.rain)
 	we.environment = env
@@ -440,7 +441,7 @@ func _build_environment() -> void:
 	var near_col := hz.lerp(Color(0.18, 0.24, 0.24) * maxf(exposure, 0.15), 0.55)
 	bm.set_shader_parameter("far_color", far_col)
 	bm.set_shader_parameter("near_color", near_col)
-	if Game.art_style == 1:
+	if Game.art_style >= 1:
 		PaintedStyle.tune_backdrop(bm, hz, tod)
 	backdrop.material_override = bm
 	backdrop.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

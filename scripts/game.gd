@@ -32,8 +32,10 @@ var manual_gears: bool = false    # manual gearbox (shift buttons, rev-matching)
 var motion_blur: bool = true      # speed blur on the screen sides (passing cars)
 var distance_blur: bool = true    # subtle depth of field far down the road
 ## Art style: 0 Original (photo skies, standard shading), 1 Painted (illustrated skies, painted
-## light model, colour grade; see docs/PAINTED_VELOCITY.md). Applied when a run is built.
-var art_style: int = 0
+## light model, colour grade), 2 Comic (Painted + ink outlines, halftone, hatching), 3 Manga
+## (black ink on paper, screentone; reds kept). See docs/PAINTED_VELOCITY.md. Applied per run.
+const ART_STYLE_NAMES := ["Original", "Painted", "Comic", "Manga"]
+var art_style: int = 2
 var helmet_view: bool = false     # helmet visor frame over the cockpit view
 var assist: bool = true            # steering assist: auto-lean through road curves
 var sfx_volume: float = 0.9
@@ -234,7 +236,7 @@ func _ready() -> void:
 	if has_flag("noautoq"):
 		auto_quality = false
 	if has_flag("style"):
-		art_style = 1 if String(flag("style", "painted")) == "painted" else 0
+		art_style = maxi(0, ["original", "painted", "comic", "manga"].find(String(flag("style", "comic"))))
 	if has_flag("suit"):
 		suit_color = int(flag("suit", "0"))
 	if has_flag("paint"):
@@ -381,6 +383,7 @@ func save() -> void:
 	c.set_value("settings", "manual_gears", manual_gears)
 	c.set_value("settings", "distance_blur", distance_blur)
 	c.set_value("settings", "art_style", art_style)
+	c.set_value("settings", "art_v", 1)
 	c.set_value("settings", "handling", handling)
 	c.set_value("settings", "camera_effects", camera_effects)
 	c.set_value("settings", "debug_overlay", debug_overlay)
@@ -437,6 +440,9 @@ func load_save() -> void:
 	manual_gears = c.get_value("settings", "manual_gears", manual_gears)
 	distance_blur = c.get_value("settings", "distance_blur", distance_blur)
 	art_style = c.get_value("settings", "art_style", art_style)
+	# v0.6: Comic became the default look; move saves from before it over once.
+	if int(c.get_value("settings", "art_v", 0)) < 1:
+		art_style = 2
 	handling = c.get_value("settings", "handling", handling)
 	camera_effects = c.get_value("settings", "camera_effects", camera_effects)
 	debug_overlay = c.get_value("settings", "debug_overlay", debug_overlay)

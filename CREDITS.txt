@@ -3,7 +3,7 @@ Sport bike (Velox R10) - 3D model by Hari (sketchfab.com/Hari31), Sketchfab Stan
 City buildings - based on "Cyberpunk City" (skfb.ly/pxSX9) and "city" (skfb.ly/pH6zM) by golukumar, Creative Commons Attribution 4.0 (creativecommons.org/licenses/by/4.0/). Modified: split into buildings, rescaled, reduced, signage and advertising replaced.
 
 Skies, rocks, plants and ground textures - Poly Haven (polyhaven.com), CC0.
-Painted art style skies, brush texture and speed streaks - original, generated for this game (tools/paint_sky.py, tools/paint_brush.py).
+Painted art style skies, brush texture and speed streaks, and the Comic/Manga ink shaders - original, made for this game (tools/paint_sky.py, tools/paint_brush.py, visuals/shaders/comic_*.gdshader).
 
 Engine sound recordings - "S1000R Black Widow Exhaust Road Test" by Joe.L85 and "Large backfiring motorbike passes by." by mudflea2 (freesound.org), CC0.
 

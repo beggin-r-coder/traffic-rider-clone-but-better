@@ -1,6 +1,17 @@
-# PAINTED VELOCITY — the Painted art style
+# PAINTED VELOCITY — the Painted, Comic and Manga art styles
 
-Painted is an optional art style that sits on top of the game as a removable layer. The original look ("Original") is still the default and is unchanged. Switch styles in **Settings → Graphics → Art style**; the choice applies from the next run.
+Four art styles, switched in **Settings → Graphics → Art style** (applies from the next run; the garage updates at once):
+
+| Style | What it is |
+|---|---|
+| Original | the photographic look, unchanged |
+| Painted | painted light, skies and grade (sections 1–6) |
+| **Comic** (default from 0.6.0) | Painted plus a screen-space ink pass: outlines, flat colour, halftone, hatching (section 7) |
+| Manga | the same ink pass in black ink on paper: screentone, hatching, solid blacks; tail lights keep their red |
+
+Saves from before 0.6.0 move to Comic once (`art_v` in the save file); after that the player's choice is kept. Original is still there and unchanged.
+
+![Comic (top) and Manga (bottom)](painted/comic_manga.jpg)
 
 ![Original (top) and Painted (bottom), same seed and moment](painted/compare_sunset.jpg)
 
@@ -123,12 +134,11 @@ A custom `light()` added to the end of every converted shader. Godot still suppl
 - **Shader compile hitches** the first time each painted variant appears. The existing shader warm-up doesn't cover the painted copies yet.
 
 **Deferred**:
-- Selective outlines (silhouettes on the bike, rider and cars; needs an inverted-hull pass or edge detection, with a draw-call cost to measure).
+- Selective outlines for Painted (Comic and Manga have screen-space outlines; see section 7).
 - Slow cloud drift.
 - Per-biome palettes (forest, city, desert, snow currently use the time-of-day palette).
 - Painted versions of the terrain, rock and vegetation textures (they still use the photo textures, under painted light and grade).
 - Painted wet-road reflections.
-- The Painted look in the garage and menu showroom (only applied in runs).
 - Neon city-in-the-rain palette (the rainy night city in the references).
 
 **Asset needs for the next steps**: hand-painted (or generated) tileable textures for grass, rock and cliff, sand and snow at 512–1024 px with matching normals; a stylised foliage atlas for the impostor baker; optionally a few cloud cards for parallax.
@@ -148,4 +158,51 @@ Draw calls and triangles are the same within run-to-run noise: traffic placement
 - `visuals/shaders/painted_light.gdshaderinc`, `painted_std.gdshaderinc`, `speed_streaks_painted.gdshader`
 - `visuals/shaders/painted/` — generated copies (do not edit)
 - `scripts/visuals/painted_style.gd` — the controller
+- `visuals/shaders/comic_post.gdshader`, `visuals/shaders/comic_2d.gdshader`, `scripts/visuals/comic_post.gd` — Comic and Manga ink pass
 - Changed: `scripts/game.gd` (setting), `scripts/sky_library.gd` (catalogue per style), `scripts/game_world.gd` (hooks), `scripts/hud.gd` (streaks), `scripts/main_menu.gd` (setting row), `shaders/road.gdshader` (`#ifdef PAINTED` only), `shaders/sky_panorama.gdshader` (`radiance_scale`, default 1), `project.godot` (shader globals), `export_presets.cfg` (catalogue include)
+
+## 7. Comic and Manga — the ink pass
+
+`visuals/shaders/comic_post.gdshader`, placed by `scripts/visuals/comic_post.gd` (`ComicPost.attach(camera)`).
+
+**How it works**
+- A full-screen quad, parented to the camera, reads the rendered frame (`hint_screen_texture`) and depth (`hint_depth_texture`).
+- It is drawn first in the transparent pass (render priority −128), so rain, lens flares and glass still draw on top.
+- It sits on its own render layer (`1 << 19`); the mirror camera and the wet-road reflection camera leave that layer out.
+- **Outlines**: depth jumps (silhouettes, the horizon) plus strong value edges, thinning with distance.
+- **Flat colour**: luminance posterised into 5 steps, hue kept per pixel. Comic lifts the darks a little and split-tones them (teal shadows, warm lights).
+- **Printing**: halftone dots in the mid-darks, diagonal hatching and cross-hatching in the deep shadows, light paper grain.
+- **Manga**: paper white above about 76 % value, screentone dots sized by value, hatching, solid ink in the deepest shadows. Strongly saturated reds (tail lights, speedo) keep their colour.
+- **Menu**: the home-screen key art uses a 2D version (`visuals/shaders/comic_2d.gdshader`); the garage showroom uses the same 3D pass.
+
+**Colour pipeline (measured, not assumed)**
+- The screen texture is the frame *before* tonemapping: linear HDR on Mobile, and sRGB-encoded (clamped) on Compatibility. If the environment's tonemapper ran again over the inked image, paper would turn grey and ink would wash out.
+- So while the pass is active the pass applies the engine's own AgX curve itself (copied from Godot 4.7.2's `tonemap.glsl`: allenwp curve, same contrast, white and exposure), and the environment is switched to Linear at exposure 1. The original settings are kept in metadata and restored when the pass goes away.
+- With the ink off (`--ink=0`), the frame matches the un-inked frame on both renderers: sky and cloud samples within 1–3 of 255, mean difference 4/255 on Mobile.
+- Manga turns off the colour grade LUT, which would tint the paper.
+
+![Mobile (Vulkan) renderer: Comic and Manga, coast at sunset](painted/comic_manga_mobile.jpg)
+
+![Garage showroom: Comic and Manga](painted/comic_manga_garage.jpg)
+
+**Debug flags**
+
+| Flag | Effect |
+|---|---|
+| `--style=comic` / `--style=manga` | override the saved art style |
+| `--ink=X` | ink strength (0 = pass-through, to check colour fidelity) |
+| `--noink` | Comic/Manga without the ink pass |
+
+Two more checks used while building the pass: `--ink=-0.5` shows a tone-threshold mask, and `--ink=-9.4` outputs a constant level of 0.4.
+
+**Tests**
+- Autotests (20 s, coast, seed 7) in Original, Painted, Comic and Manga: identical speeds, near-misses and scores, and no script errors.
+- Screenshots: Compatibility renderer for coast, desert, forest, snow and city at day, sunset and night, in chase and cockpit views, plus the menu and garage. Mobile renderer for coast at day and sunset.
+- Draw calls (coast, 6 s windows): Painted 422 / 450, Comic 422 / 452. The pass adds one draw.
+
+**Cost, not measured on a phone**: one screen copy, one depth read, and per pixel 5 colour taps, 5 depth taps and a few dozen ALU ops. Check with the in-game performance overlay on a device. If it is too heavy for low-end phones, Painted or Original is one setting away.
+
+**Known limits**
+- Outlines come from depth and value only (no normals on the Compatibility renderer), so creases inside one surface are not inked.
+- Dots and hatching are screen-aligned (classic print), so they don't slide with the world.
+- Effects drawn after the pass (rain, flares) are not tonemapped while it is active. They are clamped to white and still look right in the screenshots.

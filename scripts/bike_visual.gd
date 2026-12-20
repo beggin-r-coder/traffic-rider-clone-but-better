@@ -739,7 +739,7 @@ func enable_mirrors(live: bool) -> void:
 		mirror_camera.fov = 26.0
 		mirror_camera.near = 0.3
 		mirror_camera.far = 400.0
-		mirror_camera.cull_mask = 0xFFFFF & ~BIKE_LAYER
+		mirror_camera.cull_mask = 0xFFFFF & ~BIKE_LAYER & ~ComicPost.LAYER
 		mirror_viewport.add_child(mirror_camera)
 		mirror_camera.current = true
 	var generic: bool = def.has("model")

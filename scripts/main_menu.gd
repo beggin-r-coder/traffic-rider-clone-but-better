@@ -27,6 +27,7 @@ func _ready() -> void:
 		return          # a benchmark was interrupted (app closed): carry on with it
 	_build_scene()
 	_build_ui()
+	_apply_menu_style()   # again, now that the key art exists
 	if Game.bench_msg != "":
 		_bench_popup(Game.bench_msg, false)
 		Game.bench_msg = ""
@@ -143,6 +144,7 @@ func _build_scene() -> void:
 	add_child(cam)
 	# Frame the bike in the right half of the screen (the menu sits on the left).
 	cam.look_at_from_position(Vector3(0.9, 1.25, 5.0), Vector3(-1.05, 0.58, 0.0))
+	_apply_menu_style()
 	# Narrower than 16:9 (tablets): keep the horizontal framing so the bike stays clear of the panel.
 	var fit_cam := func():
 		var vs := get_viewport().get_visible_rect().size
@@ -558,7 +560,7 @@ func _build_settings(parent: Control) -> void:
 		],
 		"GRAPHICS": [
 			["button", "Find the best settings for this phone (2 min test ride)", "RUN BENCHMARK", func(): _show_settings(false); Benchmark.start()],
-			["cycle", "Art style", ["Original", "Painted"], func(): return Game.art_style, func(i): Game.art_style = i],
+			["cycle", "Art style", Game.ART_STYLE_NAMES, func(): return Game.art_style, func(i): Game.art_style = i; _apply_menu_style()],
 			["cycle", "Graphics preset", Game.PRESET_NAMES, func(): return Game.preset,
 				func(i): Game.apply_preset(i if i != Game.Preset.CUSTOM else (0 if Game.preset == Game.Preset.ULTRA else Game.Preset.ULTRA))],
 			["cycle", "Auto graphics (keeps 45+ fps)", ["Off", "On"], func(): return 1 if Game.auto_quality else 0, func(i): Game.auto_quality = i == 1],
@@ -1112,3 +1114,21 @@ func _spacer(h: float) -> Control:
 	var c := Control.new()
 	c.custom_minimum_size = Vector2(0, h)
 	return c
+
+## Comic / Manga ink pass on the garage camera, refreshed when the art style setting changes.
+func _apply_menu_style() -> void:
+	if cam == null:
+		return
+	var old := cam.get_node_or_null("ComicPost")
+	if old:
+		old.free()
+	ComicPost.attach(cam)
+	# The home-screen key art gets the same print look in 2D.
+	if bg:
+		if Game.art_style >= 2:
+			var m := ShaderMaterial.new()
+			m.shader = load("res://visuals/shaders/comic_2d.gdshader")
+			m.set_shader_parameter("mono", Game.art_style == 3)
+			bg.material = m
+		else:
+			bg.material = null

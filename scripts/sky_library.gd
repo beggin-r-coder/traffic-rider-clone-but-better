@@ -16,7 +16,7 @@ static var _catalogs := {}
 ## Folder of the catalogue in use (follows Game.art_style).
 static func dir() -> String:
 	var g = Engine.get_main_loop().root.get_node_or_null("/root/Game") if Engine.get_main_loop() else null
-	return PAINTED_DIR if g != null and int(g.art_style) == 1 else DIR
+	return PAINTED_DIR if g != null and int(g.art_style) >= 1 else DIR
 
 static func catalog() -> Array:
 	var d := dir()

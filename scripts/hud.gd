@@ -69,8 +69,14 @@ func setup(w) -> void:
 	speed_fx.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var sm := ShaderMaterial.new()
 	sm.shader = preload("res://shaders/speed_lines.gdshader")
-	if Game.art_style == 1:
+	if Game.art_style >= 1:
 		sm.shader = load("res://visuals/shaders/speed_streaks_painted.gdshader")
+		if Game.art_style == 2:      # Comic: white and teal strokes
+			sm.set_shader_parameter("tint_warm", Color(1, 0.98, 0.94))
+			sm.set_shader_parameter("tint_cool", Color(0.25, 0.9, 0.85))
+		elif Game.art_style == 3:    # Manga: black ink
+			sm.set_shader_parameter("tint_warm", Color(0.05, 0.05, 0.06))
+			sm.set_shader_parameter("tint_cool", Color(0.05, 0.05, 0.06))
 	speed_fx.material = sm
 	root.add_child(speed_fx)
 	visor = ColorRect.new()
