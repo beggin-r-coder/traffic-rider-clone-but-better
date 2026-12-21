@@ -43,6 +43,7 @@ var gauge: HudGauge
 var speedo: BrushSpeedo
 var burst: TextureRect          # manga speed lines from the screen edges (speed, near passes)
 var _burst_kick := 0.0
+var score_plate: Control
 var combo_box: Control
 var combo_num: Label
 var combo_segs: Array[ColorRect] = []
@@ -81,9 +82,10 @@ func setup(w) -> void:
 		if Game.art_style == 2:      # Comic: white and teal strokes
 			sm.set_shader_parameter("tint_warm", Color(1, 0.98, 0.94))
 			sm.set_shader_parameter("tint_cool", Color(0.25, 0.9, 0.85))
-		elif Game.art_style == 3:    # Manga: black ink
+		elif Game.art_style == 3:    # Manga: alternating ink and paper
 			sm.set_shader_parameter("tint_warm", Color(0.05, 0.05, 0.06))
-			sm.set_shader_parameter("tint_cool", Color(0.05, 0.05, 0.06))
+			sm.set_shader_parameter("tint_cool", BrushUI.CREAM)
+			sm.set_shader_parameter("manga", true)
 	speed_fx.material = sm
 	root.add_child(speed_fx)
 	burst = TextureRect.new()
@@ -106,6 +108,7 @@ func setup(w) -> void:
 
 	# --- top-left: score (brush-ink plate) ---
 	var tl := Control.new()
+	score_plate = tl
 	tl.position = Vector2(14, 10)
 	tl.rotation_degrees = -3.0
 	tl.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -133,6 +136,8 @@ func setup(w) -> void:
 	info_lbl.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	info_lbl.position = Vector2(-200, 18)
 	info_lbl.size = Vector2(400, 44)
+	if Game.art_style == 3:
+		info_lbl.add_theme_font_override("font", BrushUI.F_BRUSH)
 	root.add_child(info_lbl)
 	combo_lbl = _label("", 24, ACCENT)
 	combo_lbl.visible = false
@@ -151,7 +156,7 @@ func setup(w) -> void:
 	combo_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(combo_bar)
 	# Live bonus streak (HIGH SPEED / ONCOMING / WHEELIE) under the score panel.
-	streak_lbl = BrushUI.label("", 26, BrushUI.TEAL, BrushUI.F_COMIC, 6)
+	streak_lbl = BrushUI.label("", 26, BrushUI.CREAM if Game.art_style == 3 else BrushUI.TEAL, BrushUI.F_COMIC, 6)
 	streak_lbl.position = Vector2(24, 140)
 	streak_lbl.size = Vector2(420, 30)
 	root.add_child(streak_lbl)
@@ -524,9 +529,11 @@ func refresh(dt: float) -> void:
 	var ba := clampf((r.kmh() - 190.0) / 90.0, 0.0, 1.0) * 0.45 + _burst_kick
 	if Game.art_style == 0:
 		ba *= 0.6
+	elif Game.art_style == 3:
+		ba = smoothstep(135.0, 290.0, r.kmh()) * 0.70 + _burst_kick
 	burst.modulate.a = clampf(ba, 0.0, 0.95) if not r.is_crashed else 0.0
 	burst.visible = burst.modulate.a > 0.01
-	if burst.visible:
+	if burst.visible and Game.art_style != 3:
 		# A slight shimmer so the lines feel drawn, not pasted.
 		burst.scale = Vector2.ONE * (1.0 + 0.015 * sin(world.run_time * 37.0))
 		burst.pivot_offset = burst.size * 0.5
@@ -551,6 +558,10 @@ func refresh(dt: float) -> void:
 		info_lbl.add_theme_color_override("font_color", Color(1, 1, 1, 0.7))
 	else:
 		info_lbl.text = ""
+	if Game.art_style == 3 and info_lbl.text == "" and world.is_riding():
+		var hot := r.rpm >= r.REDLINE * 0.93
+		info_lbl.text = "REDLINE!" if hot else "NO LIMIT"
+		info_lbl.add_theme_color_override("font_color", BrushUI.RED if hot else BrushUI.CREAM)
 	combo_lbl.text = ("COMBO x%d" % world.combo) if world.combo > 1 else ""
 	_update_combo_box()
 	combo_bar.visible = false
@@ -653,20 +664,31 @@ func _splash(title: String, pts: String, big: bool, combo: int) -> void:
 	# One big splash at a time; small ones stack below it briefly.
 	if big:
 		for c in splash_root.get_children():
-			if c.has_meta("big"):
+			if Game.art_style != 3 or c.get_meta("big", false):
 				c.queue_free()
 	var vs := root.get_viewport_rect().size
 	var n := Control.new()
 	n.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	n.set_meta("big", big)
+	var manga := Game.art_style == 3
 	var y := vs.y * (0.2 if big else 0.36)
-	n.position = Vector2(vs.x * 0.5, y)
+	n.position = Vector2(vs.x - 300.0, 103.0 if big else 232.0) if manga else Vector2(vs.x * 0.5, y)
 	n.rotation_degrees = -7.0
 	splash_root.add_child(n)
 	var fs := 78 if big else 40
+	if manga:
+		fs = clampi(int(505.0 / maxf(title.length(), 1)), 20, 48) if big else 24
 	var sl := BrushUI.tex(BrushUI.SLASH_RED, Vector2(-380, -30) if big else Vector2(-230, -8), Vector2(760, 120) if big else Vector2(460, 66), 0.0)
+	if manga:
+		sl.texture = BrushUI.TEX["cream"] if big else BrushUI.TEX["black"]
+		sl.size = Vector2(390, 84 if big else 57)
+		sl.position = -sl.size * 0.5
 	n.add_child(sl)
 	var t := BrushUI.label(title, fs, BrushUI.CREAM, BrushUI.F_BRUSH, 14 if big else 9)
+	if manga and big:
+		t.add_theme_color_override("font_color", BrushUI.INK)
+		t.add_theme_color_override("font_outline_color", BrushUI.CREAM)
+		t.add_theme_constant_override("outline_size", 2)
 	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	t.size = Vector2(900, fs * 1.4)
 	t.position = Vector2(-450, -fs * 0.7)
@@ -677,8 +699,13 @@ func _splash(title: String, pts: String, big: bool, combo: int) -> void:
 		p.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		p.size = Vector2(500, fs * 1.2)
 		p.position = Vector2(-120, fs * 0.55)
+		if manga:
+			p.add_theme_font_override("font", BrushUI.F_BRUSH)
+			p.add_theme_color_override("font_color", BrushUI.RED)
+			p.add_theme_font_size_override("font_size", 54 if big else 32)
+			p.position = Vector2(-213, 19 if big else 12)
 		n.add_child(p)
-	n.scale = Vector2(1.7, 1.7)
+	n.scale = Vector2(0.72, 0.72) if manga else Vector2(1.7, 1.7)
 	n.modulate.a = 0.0
 	var tw := create_tween()
 	tw.set_parallel(true)
@@ -700,6 +727,11 @@ func _build_combo_box() -> void:
 	combo_box.visible = false
 	root.add_child(combo_box)
 	combo_num = BrushUI.label("x2", 104, BrushUI.RED, BrushUI.F_COMIC, 16)
+	if Game.art_style == 3:
+		combo_box.position = Vector2(18, 14)
+		combo_box.add_child(BrushUI.tex(BrushUI.SPLAT_BLACK, Vector2(-80, -45), Vector2(405, 263)))
+		combo_num.add_theme_font_override("font", BrushUI.F_BRUSH)
+		combo_num.add_theme_font_size_override("font_size", 82)
 	combo_box.add_child(combo_num)
 	var cw := BrushUI.label("COMBO", 46, BrushUI.CREAM, BrushUI.F_BRUSH, 10)
 	cw.position = Vector2(4, 104)
@@ -715,6 +747,9 @@ func _build_combo_box() -> void:
 func _update_combo_box() -> void:
 	var on: bool = world.combo > 1
 	combo_box.visible = on
+	if Game.art_style == 3:
+		score_plate.position = Vector2(18, 200) if on else Vector2(14, 10)
+		streak_lbl.position.y = 336.0 if on else 140.0
 	if not on:
 		return
 	combo_num.text = "x%d" % world.combo
@@ -727,6 +762,8 @@ func _update_combo_box() -> void:
 			c = BrushUI.TEAL if i < 4 else BrushUI.CREAM
 			if f < 0.3:
 				c = BrushUI.RED
+		if Game.art_style == 3:
+			c = BrushUI.RED if i < lit else BrushUI.INK
 		combo_segs[i].color = c
 
 ## Brush look for an existing button.
