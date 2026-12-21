@@ -37,7 +37,7 @@ func _draw() -> void:
 		var col: Color
 		if f > 0.85:
 			col = BrushUI.RED
-		elif f > 0.65:
+		elif f > 0.65 and Game.art_style != 3:
 			col = Color(1.0, 0.55, 0.1)
 		else:
 			col = BrushUI.CREAM
@@ -60,7 +60,7 @@ func _draw() -> void:
 	var sw := f_big.get_string_size(spd, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 	var base := Vector2(size.x - 150.0 * s - sw, 138.0 * s)
 	draw_string_outline(f_big, base, spd, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, int(10 * s), BrushUI.INK)
-	draw_string(f_big, base, spd, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, BrushUI.CREAM)
+	draw_string(f_big, base, spd, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, BrushUI.RED if Game.art_style == 3 and not limiter else BrushUI.CREAM)
 	var unit_p := base + Vector2(sw + 6.0 * s, 0)
 	draw_string_outline(f_big, unit_p, "km/h", HORIZONTAL_ALIGNMENT_LEFT, -1, int(30 * s), int(6 * s), BrushUI.INK)
 	draw_string(f_big, unit_p, "km/h", HORIZONTAL_ALIGNMENT_LEFT, -1, int(30 * s), BrushUI.CREAM)
@@ -79,4 +79,4 @@ func _draw() -> void:
 	var gfs := int(60 * s)
 	var gwid := f_big.get_string_size(gt, HORIZONTAL_ALIGNMENT_LEFT, -1, gfs).x
 	draw_string(f_big, Vector2(gx + 6 * s + (gw - gwid) * 0.5, gy + gh - 12 * s), gt, HORIZONTAL_ALIGNMENT_LEFT, -1, gfs,
-		BrushUI.RED if limiter else BrushUI.CREAM)
+		BrushUI.RED if limiter or Game.art_style == 3 else BrushUI.CREAM)
