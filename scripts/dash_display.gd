@@ -118,7 +118,7 @@ class DashCanvas extends Control:
 		var sp := str(int(round(dash.speed)))
 		var fs := 46
 		var tw := f.get_string_size(sp, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
-		draw_string(f, Vector2(18 - tw, hh - 26), sp, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, white)
+		draw_string(f, Vector2(18 - tw, hh - 26), sp, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, red if Game.art_style == 3 else white)
 		draw_string(f, Vector2(22, hh - 30), "km/h", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, white)
 		# --- gear indicator ---
 		var gb := Rect2(hw - 74, -hh + 54, 52, 52)
