@@ -179,6 +179,11 @@ const F_BODY := preload("res://assets/fonts/Inter-Medium.otf")
 var home: Control
 var bg: TextureRect
 var _shade: Control
+var _title_top: Label
+var _title_bottom: Label
+var _title_tag: PanelContainer
+var _underline: TextureRect
+var _secondary: Array[Button] = []
 var _mode_btn: Button
 var _route_btn: Button
 var _time_btn: Button
@@ -257,6 +262,11 @@ func _build_ui() -> void:
 	tagbar.position = Vector2(4, 196)
 	tagbar.add_child(BrushUI.label("HIGHWAY  ×  TRAFFIC  ×  300 KM/H", 17, BrushUI.CREAM, BrushUI.F_COMIC))
 	logo.add_child(tagbar)
+	_title_top = l1
+	_title_bottom = l2
+	_title_tag = tagbar
+	_underline = BrushUI.tex(BrushUI.SLASH_RED, Vector2(3, 188), Vector2(420, 41))
+	logo.add_child(_underline)
 
 	# --- top right: cash + settings ---
 	var top := HBoxContainer.new()
@@ -311,6 +321,7 @@ func _build_ui() -> void:
 	col.add_child(setb)
 	_add_btn_icon(gar, "bike")
 	_add_btn_icon(setb, "gear")
+	_secondary.assign([gar, setb])
 	for bb in [gar, setb]:
 		bb.add_theme_stylebox_override("normal", BrushUI.stroke_box("ink", 92, 60, 8))
 		bb.add_theme_stylebox_override("hover", BrushUI.stroke_box("ink", 92, 60, 8, Color(1.6, 1.4, 1.4)))
@@ -1129,6 +1140,25 @@ func _spacer(h: float) -> Control:
 	c.custom_minimum_size = Vector2(0, h)
 	return c
 
+func _style_title(manga: bool) -> void:
+	_title_top.text = "NO" if manga else "THROTTLE"
+	_title_bottom.text = "LIMIT" if manga else "RUSH"
+	_title_bottom.position = Vector2(53, 74) if manga else Vector2(170, 82)
+	_title_bottom.add_theme_font_size_override("font_size", 109 if manga else 92)
+	_title_bottom.add_theme_color_override("font_color", BrushUI.CREAM if manga else BrushUI.RED)
+	_title_tag.visible = not manga
+	_underline.visible = manga
+	for b in _secondary:
+		var kind := "cream" if manga else "ink"
+		var color := BrushUI.INK if manga else BrushUI.CREAM
+		for property in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_outline_color"]:
+			b.add_theme_color_override(property, color)
+		b.get_child(0).visible = not manga
+		var margin := 52 if manga else 92
+		b.add_theme_stylebox_override("normal", BrushUI.stroke_box(kind, margin, 60, 8))
+		b.add_theme_stylebox_override("hover", BrushUI.stroke_box(kind, margin, 60, 8, Color(1.6, 1.4, 1.4)))
+		b.add_theme_stylebox_override("pressed", BrushUI.stroke_box(kind, margin + 6, 54, 8, Color(2.0, 1.6, 1.6)))
+
 ## Comic / Manga ink pass on the garage camera, refreshed when the art style setting changes.
 func _apply_menu_style() -> void:
 	if cam == null:
@@ -1140,6 +1170,7 @@ func _apply_menu_style() -> void:
 	# The home-screen key art: Comic and Manga have their own renders of the game in that style;
 	# anything else gets the same print look in 2D.
 	if bg:
+		_style_title(Game.art_style == 3)
 		var key := "res://assets/ui/menu_bg_%s.jpg" % ["", "", "comic", "manga"][Game.art_style]
 		if Game.art_style >= 2 and ResourceLoader.exists(key):
 			bg.texture = load(key)
