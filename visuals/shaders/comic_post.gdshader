@@ -172,33 +172,41 @@ void fragment() {
 
 		vec3 outc;
 		if (mono) {
-			// Print from the original tone. The Comic black floor lifts tyre edges.
-			vec3 stock = moonlight ? vec3(0.985,0.982,0.974) : vec3(1.0,0.967,0.913);
+			// Work directly in display tones. Leave large areas of bare paper
+			// in daylight and reserve solid black for contact shadows and ink.
+			vec3 stock = moonlight ? vec3(0.995,0.992,0.985) : vec3(1.0,0.978,0.946);
 			vec3 carbon = vec3(0.027,0.021,0.026);
-			float v = smoothstep(moonlight ? 0.018 : 0.044, moonlight ? 0.73 : 0.85, t);
-			float middle = smoothstep(0.04,0.27,v)*(1.0-smoothstep(0.52,0.92,v));
-			// Keep bright engraving strokes on the light side of an edge.
+			float v = moonlight ? t : t * 1.14;
+			float wash = 0.29 * smoothstep(0.035,0.22,v)
+				+ 0.40 * smoothstep(0.16,0.415,v)
+				+ 0.31 * smoothstep(0.36,0.64,v);
+			float coverage = mix(wash,t,0.20);
+			float middle = smoothstep(0.015,0.30,coverage)*(1.0-smoothstep(0.62,0.98,coverage));
+
+			// Concentrate ink on the darker side. Keep a white cut on the
+			// opposite side of reflective panels, lane paint and chrome.
 			float ridge = t - 0.25*(l1+l2+l3+l4);
-			float scratch = smoothstep(0.047,0.18,ridge)*(1.0-far);
-			float pressure = smoothstep(0.022,0.105,-ridge)*(1.0-far);
+			float scratch = smoothstep(0.028,0.14,ridge)*(1.0-far);
+			float pressure = smoothstep(0.032,0.14,-ridge)*(1.0-far);
+			float contour = max(e_depth*(1.0-0.72*far),
+				e_val*(1.0-far)*(1.0-smoothstep(-0.025,0.018,ridge)));
 			float spacing = max(3.6/sc,hatch_px);
 			float tooth = (grain-0.985)*2.8;
 			float diagonal = abs(fract((fp.x*0.72+fp.y+tooth)/spacing)-0.5);
 			float opposite = abs(fract((fp.x-fp.y*0.81-tooth)/(spacing*1.28))-0.5);
-			float lines = 1.0-smoothstep(0.035,0.21,diagonal);
-			float cross_ink = (1.0-smoothstep(0.036,0.19,opposite))*(1.0-smoothstep(0.19,0.48,v));
+			float lines = 1.0-smoothstep(0.025,0.17,diagonal);
+			float cross_ink = (1.0-smoothstep(0.025,0.15,opposite))*(1.0-smoothstep(0.18,0.54,coverage));
 			float dry_ink = max(lines,cross_ink);
-			float print_tone = 0.23*smoothstep(0.034,0.16,v)
-				+0.39*smoothstep(0.19,0.39,v)+0.38*smoothstep(0.48,0.76,v);
-			float coverage = mix(print_tone,v,0.27);
-			coverage -= middle*(0.42*dry_ink+0.18*dots)*(1.0-0.66*far);
-			coverage = mix(coverage,1.0,scratch*0.92);
-			coverage *= 1.0-max(edge*(1.0-scratch),pressure*0.85);
-			vec3 base = mix(carbon,stock,clamp(coverage+tooth*0.44,0.0,1.0));
+			// Replace part of the wash with strokes. Lift the space between
+			// them so overlapping screens cannot black out the whole surface.
+			coverage += middle*(0.105-0.38*dry_ink)*(1.0-0.78*far);
+			coverage *= 1.0-max(contour,pressure*0.78)*(1.0-scratch);
+			coverage = mix(coverage,1.0,scratch*0.94);
+			vec3 base = mix(carbon,stock,clamp(coverage+tooth*0.32,0.0,1.0));
 			// Reserve vermilion for strongly red paint, dash markings and lamps.
 			float red = smoothstep(0.21,0.43,c0.r-max(c0.g,c0.b))*smoothstep(0.29,0.58,c0.r);
 			vec3 accent = mix(vec3(0.58,0.004,0.03),vec3(1.0,0.037,0.055),smoothstep(0.42,0.92,c0.r));
-			outc = mix(base,accent*(1.0-0.50*edge-0.19*dry_ink*middle),red)*grain;
+			outc = mix(base,accent*(1.0-0.25*contour-0.12*dry_ink*middle),red)*grain;
 		} else {
 			// Comic: flat colour, tinted halftone in the mid-darks, ink hatching in the deep shadows.
 			// Split tone like a printed colour comic: teal shadows, warm lights.
