@@ -1,4 +1,4 @@
-# Throttle Rush
+# No Limit
 
 A first-person motorcycle traffic racer for mobile, built with **Godot 4.7** (Mobile renderer,
 falls back to OpenGL/Compatibility on devices without Vulkan).

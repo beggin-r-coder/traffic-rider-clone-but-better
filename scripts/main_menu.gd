@@ -35,7 +35,7 @@ func _ready() -> void:
 		Benchmark.start()
 	elif not Game.benchmarked and (OS.get_name() in ["Android", "iOS"] or Game.has_flag("benchfirst")) \
 			and not (Game.has_flag("shot") or Game.has_flag("autotest") or Game.has_flag("shots")):
-		_bench_popup("Welcome! Before your first ride, Throttle Rush takes a 2 minute test ride\nto pick the best graphics this phone can run at 40+ fps.", true)
+		_bench_popup("Welcome! Before your first ride, No Limit takes a 2 minute test ride\nto pick the best graphics this phone can run at 40+ fps.", true)
 	if Game.has_flag("shot") and Game.has_flag("menu"):
 		if Game.has_flag("settings"):
 			_show_settings(true)
@@ -252,10 +252,10 @@ func _build_ui() -> void:
 	logo.position = Vector2(6, -6)
 	logo.rotation_degrees = -7.0
 	home.add_child(logo)
-	var l1 := BrushUI.label("THROTTLE", 92, BrushUI.CREAM, null, 4, BrushUI.CREAM)
+	var l1 := BrushUI.label("NO", 92, BrushUI.CREAM, null, 4, BrushUI.CREAM)
 	logo.add_child(l1)
-	var l2 := BrushUI.label("RUSH", 92, BrushUI.RED, null, 12, BrushUI.INK)
-	l2.position = Vector2(170, 82)
+	var l2 := BrushUI.label("LIMIT", 109, BrushUI.CREAM, null, 12, BrushUI.INK)
+	l2.position = Vector2(53, 74)
 	logo.add_child(l2)
 	var tagbar := PanelContainer.new()
 	tagbar.add_theme_stylebox_override("panel", BrushUI.stroke_box("ink", 26, 44, 4))
@@ -659,7 +659,7 @@ func _about_view(page: Control) -> Control:
 	return rt
 
 func _about_text() -> String:
-	var t := "[b]THROTTLE RUSH[/b]  v%s\n\n" % ProjectSettings.get_setting("application/config/version", "")
+	var t := "[b]NO LIMIT[/b]  v%s\n\n" % ProjectSettings.get_setting("application/config/version", "")
 	t += "All vehicles in this game are fictional. Any resemblance to real products is coincidental.\n\n"
 	t += "[b]Credits[/b]\n"
 	var f := FileAccess.open("res://CREDITS.txt", FileAccess.READ)
@@ -1141,11 +1141,10 @@ func _spacer(h: float) -> Control:
 	return c
 
 func _style_title(manga: bool) -> void:
-	_title_top.text = "NO" if manga else "THROTTLE"
-	_title_bottom.text = "LIMIT" if manga else "RUSH"
-	_title_bottom.position = Vector2(53, 74) if manga else Vector2(170, 82)
-	_title_bottom.add_theme_font_size_override("font_size", 109 if manga else 92)
-	_title_bottom.add_theme_color_override("font_color", BrushUI.CREAM if manga else BrushUI.RED)
+	# NO LIMIT reads the same in every style; cream holds up on the red brush stroke behind it.
+	_title_bottom.position = Vector2(53, 74)
+	_title_bottom.add_theme_font_size_override("font_size", 109)
+	_title_bottom.add_theme_color_override("font_color", BrushUI.CREAM)
 	_title_tag.visible = not manga
 	_underline.visible = manga
 	for b in _secondary:

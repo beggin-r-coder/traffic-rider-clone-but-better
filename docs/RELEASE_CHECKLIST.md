@@ -26,7 +26,7 @@ names (no "R1", "Ninja", "Yamaha", "Kawasaki", "Traffic Rider").
 
 **Still branded in the city:** one city model has an "at&t" sign. Remove it before release.
 
-**Game name:** search "Throttle Rush" on the Play Store and in trademark databases (e.g. USPTO,
+**Game name:** search "No Limit" on the Play Store and in trademark databases (e.g. USPTO,
 EUIPO) before you print it on anything.
 
 ## 2. Build

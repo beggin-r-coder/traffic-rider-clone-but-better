@@ -748,8 +748,9 @@ func _update_combo_box() -> void:
 	var on: bool = world.combo > 1
 	combo_box.visible = on
 	if Game.art_style == 3:
-		score_plate.position = Vector2(18, 200) if on else Vector2(14, 10)
-		streak_lbl.position.y = 336.0 if on else 140.0
+		# The splatter and its timer bar end near y 232; the plate drops below that.
+		score_plate.position = Vector2(18, 244) if on else Vector2(14, 10)
+		streak_lbl.position.y = 380.0 if on else 140.0
 	if not on:
 		return
 	combo_num.text = "x%d" % world.combo
@@ -1217,7 +1218,8 @@ class Pedal extends Control:
 	func _accent() -> Color:
 		match kind:
 			"gas":
-				return GAS_COL
+				# Manga keeps to ink, cream and vermilion.
+				return BrushUI.CREAM if Game.art_style == 3 else GAS_COL
 			"brake":
 				return BRAKE_COL
 		return NEUTRAL_COL
