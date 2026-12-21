@@ -23,6 +23,11 @@ static func attach(cam: Camera3D) -> ComicPost:
 	m.shader = load("res://visuals/shaders/comic_post.gdshader")
 	m.render_priority = Material.RENDER_PRIORITY_MIN
 	m.set_shader_parameter("mono", Game.art_style == 3)
+	if Game.art_style == 3:
+		m.set_shader_parameter("moonlight", Game.time_of_day == Game.TimeOfDay.NIGHT)
+		m.set_shader_parameter("line_px", 1.14)
+		m.set_shader_parameter("value_edge", 0.235)
+		m.set_shader_parameter("hatch_px", 4.15)
 	if Game.has_flag("ink"):
 		m.set_shader_parameter("strength", float(Game.flag("ink", "1")))
 	p.material_override = m
