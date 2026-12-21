@@ -16,6 +16,7 @@ render_mode unshaded, cull_disabled, depth_test_disabled, depth_draw_never, fog_
 uniform sampler2D screen_tex : hint_screen_texture, filter_linear, repeat_disable;
 uniform sampler2D depth_tex : hint_depth_texture, filter_nearest, repeat_disable;
 uniform bool mono = false;
+uniform bool moonlight = false;
 uniform float strength = 1.0;           // 0 = pass-through (for checking)
 uniform vec3 ink : source_color = vec3(0.045, 0.04, 0.06);
 uniform vec3 paper : source_color = vec3(0.96, 0.95, 0.92);
@@ -171,25 +172,33 @@ void fragment() {
 
 		vec3 outc;
 		if (mono) {
-			// Manga: white paper; greys are printed as screentone dots sized by tone, deep shadows
-			// as hatching, the darkest as solid ink. Saturated colours (blue sky, paint) read a
-			// tone darker so white clouds and highlights stand out. Strong reds stay red.
-			float cmax = max(c0.r, max(c0.g, c0.b));
-			float sat = (cmax - min(c0.r, min(c0.g, c0.b))) / max(cmax, 1e-3);
-			float v = clamp(pow(tp, 0.65) * 1.05 - sat * 0.15, 0.0, 1.0);
-			// Light greys stay clean paper; screentone starts below ~0.76, on a coarser grid.
-			vec2 gm = fract(r45 * fp / (dot_px * 1.2)) - 0.5;
-			float tr = 0.62 * sqrt(clamp((0.76 - v) / 0.76, 0.0, 1.0));
-			float tone_dots = 1.0 - smoothstep(tr - aa, tr + aa, length(gm));
-			vec3 base = mix(paper, ink, tone_dots * step(0.02, tr));
-			float mh = (1.0 - smoothstep(0.12, 0.2, h1)) * (1.0 - smoothstep(0.26, 0.3, v));
-			mh = max(mh, (1.0 - smoothstep(0.12, 0.2, h2)) * (1.0 - smoothstep(0.15, 0.18, v)));
-			base = mix(base, ink, mh);
-			base = mix(base, ink, 1.0 - smoothstep(0.07, 0.1, v));
-			float red = smoothstep(0.3, 0.5, c0.r - max(c0.g, c0.b)) * smoothstep(0.15, 0.3, c0.r);   // tail lights, not sunset clouds
-			outc = mix(base, col * 1.2, red);
-			outc = mix(outc, ink, edge * (1.0 - red * 0.6));
-			outc *= grain;
+			// Print from the original tone. The Comic black floor lifts tyre edges.
+			vec3 stock = moonlight ? vec3(0.985,0.982,0.974) : vec3(1.0,0.967,0.913);
+			vec3 carbon = vec3(0.027,0.021,0.026);
+			float v = smoothstep(moonlight ? 0.018 : 0.044, moonlight ? 0.73 : 0.85, t);
+			float middle = smoothstep(0.04,0.27,v)*(1.0-smoothstep(0.52,0.92,v));
+			// Keep bright engraving strokes on the light side of an edge.
+			float ridge = t - 0.25*(l1+l2+l3+l4);
+			float scratch = smoothstep(0.047,0.18,ridge)*(1.0-far);
+			float pressure = smoothstep(0.022,0.105,-ridge)*(1.0-far);
+			float spacing = max(3.6/sc,hatch_px);
+			float tooth = (grain-0.985)*2.8;
+			float diagonal = abs(fract((fp.x*0.72+fp.y+tooth)/spacing)-0.5);
+			float opposite = abs(fract((fp.x-fp.y*0.81-tooth)/(spacing*1.28))-0.5);
+			float lines = 1.0-smoothstep(0.035,0.21,diagonal);
+			float cross_ink = (1.0-smoothstep(0.036,0.19,opposite))*(1.0-smoothstep(0.19,0.48,v));
+			float dry_ink = max(lines,cross_ink);
+			float print_tone = 0.23*smoothstep(0.034,0.16,v)
+				+0.39*smoothstep(0.19,0.39,v)+0.38*smoothstep(0.48,0.76,v);
+			float coverage = mix(print_tone,v,0.27);
+			coverage -= middle*(0.42*dry_ink+0.18*dots)*(1.0-0.66*far);
+			coverage = mix(coverage,1.0,scratch*0.92);
+			coverage *= 1.0-max(edge*(1.0-scratch),pressure*0.85);
+			vec3 base = mix(carbon,stock,clamp(coverage+tooth*0.44,0.0,1.0));
+			// Reserve vermilion for strongly red paint, dash markings and lamps.
+			float red = smoothstep(0.21,0.43,c0.r-max(c0.g,c0.b))*smoothstep(0.29,0.58,c0.r);
+			vec3 accent = mix(vec3(0.58,0.004,0.03),vec3(1.0,0.037,0.055),smoothstep(0.42,0.92,c0.r));
+			outc = mix(base,accent*(1.0-0.50*edge-0.19*dry_ink*middle),red)*grain;
 		} else {
 			// Comic: flat colour, tinted halftone in the mid-darks, ink hatching in the deep shadows.
 			// Split tone like a printed colour comic: teal shadows, warm lights.
